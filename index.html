@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agri ISOXML Task Tracker Pro</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f6f9;
+            margin: 0;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            box-sizing: border-box;
+        }
+        h1 { color: #2c3e50; text-align: center; margin-top: 0; font-size: 22px; }
+        h2 { color: #16a085; font-size: 16px; margin-top: 20px; border-bottom: 2px solid #ecf0f1; padding-bottom: 5px; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-weight: bold; color: #34495e; font-size: 13px;}
+        select, input, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #bdc3c7;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        button {
+            width: 100%;
+            color: white;
+            border: none;
+            padding: 12px;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: all 0.2s;
+        }
+        .btn-primary { background-color: #2980b9; }
+        .btn-success { background-color: #27ae60; }
+        .btn-danger { background-color: #c0392b; }
+        .status-box {
+            background-color: #ecf0f1;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background: #fdfefe;
+            padding: 10px;
+            border: 1px dashed #bdc3c7;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 13px;
+        }
+        .input-highlight {
+            background-color: #fff9db;
+            border: 1px solid #fab005;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        .width-highlight {
+            background-color: #e8f4fd;
+            border: 1px solid #3498db;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        .field-highlight {
+            background-color: #ebfbee;
+            border: 1px solid #40c057;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+        }
+        .modal-btn { margin: 5px 0; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🌾 Agri ISOXML Task Tracker</h1>
+    
+    <!-- 1. Stammdaten-Import -->
+    <h2>1. Stammdaten einlesen</h2>
+    <div class="form-group">
+        <label for="xml-file">TASKDATA.XML hochladen:</label>
+        <input type="file" id="xml-file" accept=".xml" onchange="loadTaskData(event)">
+    </div>
+
+    <!-- 2. Arbeits-Konfiguration -->
+    <h2>2. Einsatz-Konfiguration</h2>
+    <div class="form-group">
+        <label for="driver-select">Fahrer (CTR):</label>
+        <select id="driver-select">
+            <option value="">-- Bitte wählen / XML laden --</option>
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="tractor-select">Traktor (DVC):</label>
+        <select id="tractor-select">
+            <option value="">-- Bitte wählen / XML laden --</option>
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="implement-select">Anbaugerät (DVC):</label>
+        <select id="implement-select" onchange="onImplementChanged()">
+            <option value="">-- Bitte wählen / XML laden --</option>
+        </select>
+    </div>
+
+    <!-- Automatische Arbeitsart- & Breitenanzeige -->
+    <div class="width-highlight">
+        <h3 style="margin-top:0; font-size:14px; color:#2980b9;">⚙️ Geräte-Eigenschaften</h3>
+        <div class="form-group">
+            <label for="task-category">Arbeitsart (Task-Kategorie):</label>
+            <input type="text" id="task-category" value="Bodenbearbeitung" readonly style="background:#e9ecef; font-weight:bold; color:#2c3e50;">
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="working-width">Arbeitsbreite (in Metern):</label>
+            <input type="number" id="working-width" value="3.00" step="0.1" min="0.5">
+        </div>
+    </div>
+
+    <!-- Dynamische Schlag-Auswahl -->
+    <div class="field-highlight">
+        <h3 style="margin-top:0; font-size:14px; color:#2b8a3e;">🗺️ Schlag-Zuordnung</h3>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="field-select" onchange="onFieldChanged()">Aktueller Schlag (PFD):</label>
+            <select id="field-select" onchange="onFieldChanged()">
+                <option value="">-- Schlag wählen / XML laden --</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Dynamische Betriebsmittel-Eingabe -->
+    <div id="product-section" class="input-highlight" style="display: none;">
+        <h3 style="margin-top:0; font-size:14px; color:#e67e22;">💊 Ausbringung dokumentieren</h3>
+        <div class="form-group">
+            <label for="product-name">Betriebsmittel / Produkt:</label>
+            <input type="text" id="product-name" placeholder="Produktname">
+        </div>
+        <div class="form-row" style="display:flex; gap:10px;">
+            <div class="form-group" style="flex:1;">
+                <label for="product-rate">Aufwandmenge:</label>
+                <input type="number" id="product-rate" placeholder="z.B. 200" step="any">
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label for="product-unit">Einheit:</label>
+                <select id="product-unit">
+                    <option value="kg/ha">kg / ha</option>
+                    <option value="l/ha">l / ha</option>
+                    <option value="Körner/m²">Körner / m²</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Tracking-Steuerung -->
+    <h2>3. Dokumentation & GPS</h2>
+    <div class="status-box" id="gps-status">Inaktiv</div>
+    <div class="stats">
+        <div>Dauer: <span id="stat-duration">00:00:00</span></div>
+        <div>Fläche: <span id="stat-area" style="font-weight: bold; color: #27ae60;">0,000 ha</span></div>
+        <div>Distanz: <span id="stat-distance">0 m</span></div>
+        <div>GPS-Punkte: <span id="stat-points">0</span></div>
+        <div style="grid-column: span 2;">Status: <span id="stat-activity" style="color:#2980b9; font-weight:bold;">Bereit</span></div>
+    </div>
+    
+    <button id="start-btn" class="btn-success" onclick="startTask()">Arbeit starten</button>
+    <button id="stop-btn" class="btn-danger" onclick="stopTask()" style="display:none;">Arbeit beenden & ISOXML exportieren</button>
+</div>
+
+<!-- Modal für Stillstands-Abfrage -->
+<div class="modal" id="state-modal">
+    <div class="modal-content">
+        <h3>⏸️ Bewegung gestoppt</h3>
+        <p>Du stehst still. Was machst du gerade?</p>
+        <button class="modal-btn" style="background:#e67e22;" onclick="setManualState('Pause')">Pause / Erholung</button>
+        <button class="modal-btn" style="background:#f1c40f;" onclick="setManualState('Wartezeit')">Wartezeit (z.B. am Vorgewende)</button>
+        <button class="modal-btn" style="background:#9b59b6;" onclick="setManualState('Rüstzeit')">Rüstzeit (z.B. Befüllen)</button>
+        <button class="modal-btn" style="background:#2ecc71;" onclick="setManualState('Arbeit')">Arbeit fortgesetzt</button>
+    </div>
+</div>
+
+<script>
+    let watchId = null;
+    let timerInterval = null;
+    let secondsElapsed = 0;
+    
+    let routePoints = [];
+    let stateLogs = [];
+    let fieldLogs = []; // Protokolliert Schlagwechsel
+    let totalDistanceMeters = 0;
+    let calculatedAreaSqm = 0;
+    
+    let lastPosition = null;
+    let stillstandTimer = null;
+    const STILLSTAND_SCHWELLE_METER = 2.5;
+    const STILLSTAND_ZEIT_MS = 45000;
+
+    let implementWidths = {};
+
+    function getQueryParam(param) {
+        const urlParams = new URLSearchParams(window.location.search);
+        return urlParams.get(param);
+    }
+
+    // Wenn ein anderes Gerät ausgewählt wird
+    function onImplementChanged() {
+        const select = document.getElementById("implement-select");
+        if (!select || select.selectedIndex === -1) return;
+        
+        const selectedId = select.value;
+        const selectedText = select.options[select.selectedIndex].text;
+        const selectedTextLower = selectedText.toLowerCase();
+        
+        // 1. Arbeitsart automatisch kategorisieren
+        const categoryField = document.getElementById("task-category");
+        if (selectedTextLower.includes("spritze") || selectedTextLower.includes("leeb")) {
+            categoryField.value = "Pflanzenschutz";
+        } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts")) {
+            categoryField.value = "Düngung";
+        } else if (selectedTextLower.includes("drill") || selectedTextLower.includes("sämaschine") || selectedTextLower.includes("precea") || selectedTextLower.includes("cirrus") || selectedTextLower.includes("solitär")) {
+            categoryField.value = "Aussaat";
+        } else if (selectedTextLower.includes("lexion") || selectedTextLower.includes("jaguar") || selectedTextLower.includes("rexor")) {
+            categoryField.value = "Ernte";
+        } else if (selectedTextLower.includes("grubber") || selectedTextLower.includes("egge") || selectedTextLower.includes("mulcher") || selectedTextLower.includes("fräse") || selectedTextLower.includes("catros") || selectedTextLower.includes("fortis") || selectedTextLower.includes("swifter")) {
+            categoryField.value = "Bodenbearbeitung";
+        } else {
+            categoryField.value = "Bodenbearbeitung"; 
+        }
+
+        // 2. Automatische Breiten-Zuweisung aus XML oder Name
+        if (implementWidths[selectedId]) {
+            document.getElementById("working-width").value = implementWidths[selectedId];
+        } else {
+            const match = selectedText.match(/(\d+[\.,]?\d*)\s*m\b/i);
+            if (match) {
+                const widthValue = match[1].replace(',', '.');
+                document.getElementById("working-width").value = parseFloat(widthValue).toFixed(2);
+            } else {
+                if (categoryField.value === "Pflanzenschutz") document.getElementById("working-width").value = "21.00";
+                else if (categoryField.value === "Düngung") document.getElementById("working-width").value = "24.00";
+                else if (categoryField.value === "Aussaat") document.getElementById("working-width").value = "3.00";
+                else document.getElementById("working-width").value = "3.00";
+            }
+        }
+
+        // 3. Prüfen ob Betriebsmittelbox eingeblendet werden soll
+        const section = document.getElementById("product-section");
+        if (categoryField.value === "Pflanzenschutz" || categoryField.value === "Düngung" || categoryField.value === "Aussaat") {
+            section.style.display = "block";
+        } else {
+            section.style.display = "none";
+        }
+    }
+
+    // Schlagwechsel während der Aufzeichnung dokumentieren
+    function onFieldChanged() {
+        const select = document.getElementById("field-select");
+        if (!select || select.selectedIndex === -1) return;
+        
+        const selectedId = select.value;
+        const selectedText = select.options[select.selectedIndex].text;
+        
+        if (watchId && selectedId) {
+            const timestamp = new Date().toISOString();
+            fieldLogs.push({ fieldId: selectedId, fieldName: selectedText, time: timestamp });
+            console.log(`Schlag gewechselt zu: ${selectedText} (${selectedId}) um ${timestamp}`);
+            alert(`Schlagwechsel dokumentiert: ${selectedText}`);
+        }
+    }
+
+    function loadTaskData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const parser = new DOMParser();
+                const xmlDoc = parser.parseFromString(e.target.result, "text/xml");
+
+                // WKR (Worker/Fahrer) einlesen
+                const wkrElements = xmlDoc.getElementsByTagName("WKR");
+                const driverSelect = document.getElementById("driver-select");
+                driverSelect.innerHTML = '<option value="">-- Fahrer wählen --</option>';
+                for(let i=0; i<wkrElements.length; i++) {
+                    const lastName = wkrElements[i].getAttribute("B") || "";
+                    const firstName = wkrElements[i].getAttribute("C") || "";
+                    const name = firstName ? `${firstName} ${lastName}` : lastName;
+                    const id = wkrElements[i].getAttribute("A") || `WKR${i+1}`;
+                    driverSelect.innerHTML += `<option value="${id}">${name}</option>`;
+                }
+
+                // PFD (Partfield/Schlag) einlesen
+                const pfdElements = xmlDoc.getElementsByTagName("PFD");
+                const fieldSelect = document.getElementById("field-select");
+                fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
+                for(let i=0; i<pfdElements.length; i++) {
+                    const name = pfdElements[i].getAttribute("C") || `Schlag ${i+1}`;
+                    const code = pfdElements[i].getAttribute("B") || "";
+                    const id = pfdElements[i].getAttribute("A") || `PFD${i+1}`;
+                    const displayName = code ? `${name} [${code}]` : name;
+                    fieldSelect.innerHTML += `<option value="${id}">${displayName}</option>`;
+                }
+
+                // DVC (Devices)
+                const dvcElements = xmlDoc.getElementsByTagName("DVC");
+                const tractorSelect = document.getElementById("tractor-select");
+                const implementSelect = document.getElementById("implement-select");
+                tractorSelect.innerHTML = '<option value="">-- Traktor wählen --</option>';
+                implementSelect.innerHTML = '<option value="">-- Anbaugerät wählen --</option>';
+
+                implementWidths = {};
+
+                for(let i=0; i<dvcElements.length; i++) {
+                    const name = dvcElements[i].getAttribute("B") || `Maschine ${i+1}`;
+                    const id = dvcElements[i].getAttribute("A") || `DVC${i+1}`;
+                    
+                    tractorSelect.innerHTML += `<option value="${id}">${name}</option>`;
+                    implementSelect.innerHTML += `<option value="${id}">${name}</option>`;
+
+                    const dptElements = dvcElements[i].getElementsByTagName("DPT");
+                    for(let j=0; j<dptElements.length; j++) {
+                        const ddi = dptElements[j].getAttribute("A");
+                        const value = parseInt(dptElements[j].getAttribute("B"));
+                        if (ddi === "0115" || ddi === "115") { 
+                            implementWidths[id] = (value / 1000).toFixed(2);
+                        }
+                    }
+                }
+                
+                alert("TASKDATA.XML erfolgreich eingelesen!");
+                selectTractorFromURL();
+            } catch (err) {
+                alert("Fehler beim Verarbeiten der XML-Datei: " + err.message);
+                console.error(err);
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    function selectTractorFromURL() {
+        const autoTractorName = getQueryParam("autoTractor");
+        if (!autoTractorName) return;
+
+        const tractorSelect = document.getElementById("tractor-select");
+        if (!tractorSelect) return;
+        for (let i = 0; i < tractorSelect.options.length; i++) {
+            const optionText = tractorSelect.options[i].text.toLowerCase();
+            if (optionText.includes(autoTractorName.toLowerCase())) {
+                tractorSelect.selectedIndex = i;
+                break;
+            }
+        }
+    }
+
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371e3;
+        const φ1 = lat1 * Math.PI/180;
+        const φ2 = lat2 * Math.PI/180;
+        const Δφ = (lat2-lat1) * Math.PI/180;
+        const Δλ = (lon2-lon1) * Math.PI/180;
+        const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                  Math.cos(φ1) * Math.cos(φ2) *
+                  Math.sin(Δλ/2) * Math.sin(Δλ/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+
+    function startTask() {
+        const fieldSelect = document.getElementById("field-select");
+        if (!fieldSelect || fieldSelect.value === "") {
+            alert("Bitte wähle zuerst den Start-Schlag aus!");
+            return;
+        }
+        const fieldId = fieldSelect.value;
+
+        document.getElementById("start-btn").style.display = "none";
+        document.getElementById("stop-btn").style.display = "block";
+        document.getElementById("gps-status").innerHTML = "🛰️ Aufzeichnung läuft...";
+        document.getElementById("gps-status").style.backgroundColor = "#27ae60";
+        document.getElementById("stat-activity").innerText = "Arbeit";
+
+        routePoints = [];
+        stateLogs = [{ state: "Arbeit", time: new Date().toISOString() }];
+        
+        // Ersten Schlag loggen
+        fieldLogs = [{ fieldId: fieldId, fieldName: fieldSelect.options[fieldSelect.selectedIndex].text, time: new Date().toISOString() }];
+        
+        secondsElapsed = 0;
+        totalDistanceMeters = 0;
+        calculatedAreaSqm = 0;
+        lastPosition = null;
+
+        document.getElementById("stat-area").innerText = "0,000 ha";
+        document.getElementById("stat-distance").innerText = "0 m";
+
+        const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
+
+        timerInterval = setInterval(() => {
+            secondsElapsed++;
+            const hrs = String(Math.floor(secondsElapsed / 3600)).padStart(2, '0');
+            const mins = String(Math.floor((secondsElapsed % 3600) / 60)).padStart(2, '0');
+            const secs = String(secondsElapsed % 60).padStart(2, '0');
+            document.getElementById("stat-duration").innerText = `${hrs}:${mins}:${secs}`;
+        }, 1000);
+
+        watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+                const lat = pos.coords.latitude;
+                const lon = pos.coords.longitude;
+                const alt = pos.coords.altitude || 0;
+                const time = new Date().toISOString();
+
+                // Fügen den aktuell ausgewählten Schlag zu jedem GPS Punkt hinzu
+                const currentFieldSelect = document.getElementById("field-select");
+                const currentField = currentFieldSelect ? currentFieldSelect.value : "";
+                routePoints.push({ lat, lon, alt, time, fieldId: currentField });
+                document.getElementById("stat-points").innerText = routePoints.length;
+
+                if (lastPosition) {
+                    const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
+                    
+                    if (dist > 1.5) {
+                        totalDistanceMeters += dist;
+                        document.getElementById("stat-distance").innerText = `${Math.round(totalDistanceMeters)} m`;
+                        
+                        if (document.getElementById("stat-activity").innerText === "Arbeit") {
+                            const newAreaSqm = dist * workingWidth;
+                            calculatedAreaSqm += newAreaSqm;
+                            const areaHectares = calculatedAreaSqm / 10000;
+                            document.getElementById("stat-area").innerText = `${areaHectares.toFixed(3)} ha`;
+                        }
+                    }
+
+                    if (dist < STILLSTAND_SCHWELLE_METER) {
+                        if (!stillstandTimer) {
+                            stillstandTimer = setTimeout(() => { triggerStateQuery(); }, STILLSTAND_ZEIT_MS);
+                        }
+                    } else {
+                        clearTimeout(stillstandTimer);
+                        stillstandTimer = null;
+            
