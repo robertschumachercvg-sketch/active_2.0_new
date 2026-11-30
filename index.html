@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Agri ISOXML Task Tracker Pro</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="AgriTracker">
+    <link rel="apple-touch-icon" href="https://img.icons8.com/fluency/192/tractor.png">
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -126,7 +130,7 @@
     <!-- 2. Arbeits-Konfiguration -->
     <h2>2. Einsatz-Konfiguration</h2>
     <div class="form-group">
-        <label for="driver-select">Fahrer (CTR):</label>
+        <label for="driver-select">Fahrer (WKR):</label>
         <select id="driver-select">
             <option value="">-- Bitte wählen / XML laden --</option>
         </select>
@@ -161,19 +165,22 @@
     <div class="field-highlight">
         <h3 style="margin-top:0; font-size:14px; color:#2b8a3e;">🗺️ Schlag-Zuordnung</h3>
         <div class="form-group" style="margin-bottom: 0;">
-            <label for="field-select" onchange="onFieldChanged()">Aktueller Schlag (PFD):</label>
+            <label for="field-select">Aktueller Schlag (PFD):</label>
             <select id="field-select" onchange="onFieldChanged()">
                 <option value="">-- Schlag wählen / XML laden --</option>
             </select>
         </div>
     </div>
 
-    <!-- Dynamische Betriebsmittel-Eingabe -->
+    <!-- Dynamische Betriebsmittel-Eingabe (mit Datalist für Stammdaten) -->
     <div id="product-section" class="input-highlight" style="display: none;">
         <h3 style="margin-top:0; font-size:14px; color:#e67e22;">💊 Ausbringung dokumentieren</h3>
         <div class="form-group">
             <label for="product-name">Betriebsmittel / Produkt:</label>
-            <input type="text" id="product-name" placeholder="Produktname">
+            <input type="text" id="product-name" list="product-list" placeholder="Produkt wählen oder eingeben">
+            <datalist id="product-list">
+                <!-- Wird dynamisch aus TASKDATA.XML befüllt -->
+            </datalist>
         </div>
         <div class="form-row" style="display:flex; gap:10px;">
             <div class="form-group" style="flex:1;">
@@ -219,23 +226,25 @@
 </div>
 
 <script>
+    // Globale Variablen (Einmalig deklariert)
     let watchId = null;
     let timerInterval = null;
     let secondsElapsed = 0;
-    
     let routePoints = [];
     let stateLogs = [];
-    let fieldLogs = []; // Protokolliert Schlagwechsel
+    let fieldLogs = []; 
     let totalDistanceMeters = 0;
     let calculatedAreaSqm = 0;
-    
     let lastPosition = null;
     let stillstandTimer = null;
+    
     const STILLSTAND_SCHWELLE_METER = 2.5;
     const STILLSTAND_ZEIT_MS = 45000;
 
     let implementWidths = {};
+    let productMap = {}; 
 
+    // Hilfsfunktion für URL Parameter
     function getQueryParam(param) {
         const urlParams = new URLSearchParams(window.location.search);
         return urlParams.get(param);
@@ -307,6 +316,7 @@
         }
     }
 
+    // Stammdaten einlesen
     function loadTaskData(event) {
         const file = event.target.files[0];
         if (!file) return;
@@ -314,8 +324,16 @@
         const reader = new FileReader();
         reader.onload = function(e) {
             try {
+                let rawText = e.target.result;
+                rawText = rawText.trim();
+
                 const parser = new DOMParser();
-                const xmlDoc = parser.parseFromString(e.target.result, "text/xml");
+                const xmlDoc = parser.parseFromString(rawText, "text/xml");
+
+                const parserError = xmlDoc.getElementsByTagName("parsererror");
+                if (parserError.length > 0) {
+                    throw new Error("Strukturfehler in der XML-Datei: " + parserError[0].textContent);
+                }
 
                 // WKR (Worker/Fahrer) einlesen
                 const wkrElements = xmlDoc.getElementsByTagName("WKR");
@@ -324,9 +342,9 @@
                 for(let i=0; i<wkrElements.length; i++) {
                     const lastName = wkrElements[i].getAttribute("B") || "";
                     const firstName = wkrElements[i].getAttribute("C") || "";
-                    const name = firstName ? `${firstName} ${lastName}` : lastName;
-                    const id = wkrElements[i].getAttribute("A") || `WKR${i+1}`;
-                    driverSelect.innerHTML += `<option value="${id}">${name}</option>`;
+                    const name = firstName ? firstName + " " + lastName : lastName;
+                    const id = wkrElements[i].getAttribute("A") || "WKR" + (i+1);
+                    driverSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
                 }
 
                 // PFD (Partfield/Schlag) einlesen
@@ -334,11 +352,24 @@
                 const fieldSelect = document.getElementById("field-select");
                 fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
                 for(let i=0; i<pfdElements.length; i++) {
-                    const name = pfdElements[i].getAttribute("C") || `Schlag ${i+1}`;
+                    const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
                     const code = pfdElements[i].getAttribute("B") || "";
-                    const id = pfdElements[i].getAttribute("A") || `PFD${i+1}`;
-                    const displayName = code ? `${name} [${code}]` : name;
-                    fieldSelect.innerHTML += `<option value="${id}">${displayName}</option>`;
+                    const id = pfdElements[i].getAttribute("A") || "PFD" + (i+1);
+                    const displayName = code ? name + " [" + code + "]" : name;
+                    fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
+                }
+
+                // PDT (Produkte/Betriebsmittel) einlesen & Datalist befüllen
+                const pdtElements = xmlDoc.getElementsByTagName("PDT");
+                const productList = document.getElementById("product-list");
+                productList.innerHTML = ""; 
+                productMap = {}; 
+
+                for(let i=0; i<pdtElements.length; i++) {
+                    const name = pdtElements[i].getAttribute("B") || "Produkt " + (i+1);
+                    const id = pdtElements[i].getAttribute("A") || "PDT" + (i+1);
+                    productMap[name] = id; 
+                    productList.innerHTML += '<option value="' + name + '"></option>';
                 }
 
                 // DVC (Devices)
@@ -351,11 +382,11 @@
                 implementWidths = {};
 
                 for(let i=0; i<dvcElements.length; i++) {
-                    const name = dvcElements[i].getAttribute("B") || `Maschine ${i+1}`;
-                    const id = dvcElements[i].getAttribute("A") || `DVC${i+1}`;
+                    const name = dvcElements[i].getAttribute("B") || "Maschine " + (i+1);
+                    const id = dvcElements[i].getAttribute("A") || "DVC" + (i+1);
                     
-                    tractorSelect.innerHTML += `<option value="${id}">${name}</option>`;
-                    implementSelect.innerHTML += `<option value="${id}">${name}</option>`;
+                    tractorSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
+                    implementSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
 
                     const dptElements = dvcElements[i].getElementsByTagName("DPT");
                     for(let j=0; j<dptElements.length; j++) {
@@ -440,7 +471,7 @@
             const hrs = String(Math.floor(secondsElapsed / 3600)).padStart(2, '0');
             const mins = String(Math.floor((secondsElapsed % 3600) / 60)).padStart(2, '0');
             const secs = String(secondsElapsed % 60).padStart(2, '0');
-            document.getElementById("stat-duration").innerText = `${hrs}:${mins}:${secs}`;
+            document.getElementById("stat-duration").innerText = hrs + ":" + mins + ":" + secs;
         }, 1000);
 
         watchId = navigator.geolocation.watchPosition(
@@ -450,7 +481,6 @@
                 const alt = pos.coords.altitude || 0;
                 const time = new Date().toISOString();
 
-                // Fügen den aktuell ausgewählten Schlag zu jedem GPS Punkt hinzu
                 const currentFieldSelect = document.getElementById("field-select");
                 const currentField = currentFieldSelect ? currentFieldSelect.value : "";
                 routePoints.push({ lat, lon, alt, time, fieldId: currentField });
@@ -461,13 +491,13 @@
                     
                     if (dist > 1.5) {
                         totalDistanceMeters += dist;
-                        document.getElementById("stat-distance").innerText = `${Math.round(totalDistanceMeters)} m`;
+                        document.getElementById("stat-distance").innerText = Math.round(totalDistanceMeters) + " m";
                         
                         if (document.getElementById("stat-activity").innerText === "Arbeit") {
                             const newAreaSqm = dist * workingWidth;
                             calculatedAreaSqm += newAreaSqm;
                             const areaHectares = calculatedAreaSqm / 10000;
-                            document.getElementById("stat-area").innerText = `${areaHectares.toFixed(3)} ha`;
+                            document.getElementById("stat-area").innerText = areaHectares.toFixed(3) + " ha";
                         }
                     }
 
@@ -478,4 +508,121 @@
                     } else {
                         clearTimeout(stillstandTimer);
                         stillstandTimer = null;
-            
+                        if (document.getElementById("stat-activity").innerText !== "Arbeit") {
+                            logStateChange("Arbeit");
+                        }
+                    }
+                }
+                lastPosition = { lat, lon };
+            },
+            (err) => console.log(err),
+            { enableHighAccuracy: true, maximumAge: 0 }
+        );
+    }
+
+    function triggerStateQuery() {
+        document.getElementById("state-modal").style.display = "flex";
+    }
+
+    function setManualState(selectedState) {
+        document.getElementById("state-modal").style.display = "none";
+        logStateChange(selectedState);
+    }
+
+    function logStateChange(newState) {
+        document.getElementById("stat-activity").innerText = newState;
+        stateLogs.push({ state: newState, time: new Date().toISOString() });
+        clearTimeout(stillstandTimer);
+        stillstandTimer = null;
+    }
+
+    function stopTask() {
+        clearInterval(timerInterval);
+        navigator.geolocation.clearWatch(watchId);
+        clearTimeout(stillstandTimer);
+
+        document.getElementById("start-btn").style.display = "block";
+        document.getElementById("stop-btn").style.display = "none";
+        document.getElementById("gps-status").innerHTML = "Inaktiv";
+        document.getElementById("gps-status").style.backgroundColor = "#ecf0f1";
+
+        const driverId = document.getElementById("driver-select").value || "WKR1";
+        const tractorId = document.getElementById("tractor-select").value || "DVC1";
+        const implementId = document.getElementById("implement-select").value || "DVC2";
+        
+        const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
+        const productName = document.getElementById("product-name").value || "Keines";
+        const productRate = document.getElementById("product-rate").value || "0";
+        const productUnit = document.getElementById("product-unit").value;
+
+        let pdtId = "PDT1";
+        if (productName !== "Keines") {
+            pdtId = productMap[productName] || "PDT200";
+        }
+
+        const visitedFields = [...new Set(fieldLogs.map(l => l.fieldId))];
+        if (visitedFields.length === 0) {
+            const currentField = document.getElementById("field-select").value;
+            if (currentField) visitedFields.push(currentField);
+        }
+
+        let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+        xml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
+        xml += '  <CTR ID="CTR1" A="Fahrer" />\n';
+        
+        if (productName !== "Keines") {
+            xml += '  <PDT ID="' + pdtId + '" A="' + productName + '">\n';
+            xml += '    <ASP A="' + productRate + '" B="1" />\n';
+            xml += '  </PDT>\n';
+        }
+
+        visitedFields.forEach((fId, idx) => {
+            const taskDesignator = "Task_Schlag_" + fId;
+            xml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="3" E="' + fId + '">\n';
+            xml += '    <DVC ID="' + tractorId + '" />\n';
+            xml += '    <DVC ID="' + implementId + '">\n';
+            xml += '      <DPT A="0115" B="' + Math.round(workingWidth * 1000) + '" />\n';
+            xml += '    </DVC>\n';
+            xml += '    <PAN O="' + driverId + '" />\n';
+
+            stateLogs.forEach((log, sIdx) => {
+                const nextLog = stateLogs[sIdx + 1];
+                const startTime = log.time;
+                const stopTime = nextLog ? nextLog.time : new Date().toISOString();
+                let isoxmlType = "1";
+                if (log.state === "Pause" || log.state === "Wartezeit") isoxmlType = "2";
+                if (log.state === "Rüstzeit") isoxmlType = "3";
+
+                xml += '    <TIM A="' + startTime + '" B="' + stopTime + '" C="' + isoxmlType + '" />\n';
+            });
+
+            const fieldPoints = routePoints.filter(p => p.fieldId === fId);
+            if (fieldPoints.length > 0) {
+                xml += '    <TLG A="' + fieldPoints[0].time + '" B="1" C="0" D="1">\n';
+                fieldPoints.forEach(p => {
+                    xml += '      <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + p.alt + '" D="' + p.time + '" />\n';
+                });
+                xml += '    </TLG>\n';
+            }
+
+            xml += '  </TSK>\n';
+        });
+
+        xml += '</ISO11783_TaskData>\n';
+
+        const blob = new Blob([xml], { type: "application/xml" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "TASKDATA.XML";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
+        alert("Einsatz beendet!\nGesamtfläche über alle Schläge: " + areaHectares + " ha\nTASKDATA.XML wurde erfolgreich generiert!");
+    }
+</script>
+</body>
+</html>
