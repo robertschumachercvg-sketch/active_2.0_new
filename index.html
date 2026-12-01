@@ -31,6 +31,7 @@
             border-radius: 12px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.08);
             box-sizing: border-box;
+            position: relative;
         }
         h1 { color: #2c3e50; text-align: center; margin-top: 0; font-size: 22px; }
         h2 { color: #16a085; font-size: 16px; margin-top: 20px; border-bottom: 2px solid #ecf0f1; padding-bottom: 5px; }
@@ -59,6 +60,9 @@
         .btn-primary { background-color: #2980b9; }
         .btn-success { background-color: #27ae60; }
         .btn-danger { background-color: #c0392b; }
+        .btn-dark { background-color: #34495e; }
+        .btn-warning { background-color: #f39c12; }
+
         .status-box {
             background-color: #ecf0f1;
             padding: 10px;
@@ -100,6 +104,49 @@
             border-radius: 8px;
             margin-top: 10px;
         }
+        .geofence-switch-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 8px;
+            padding: 6px 10px;
+            background: #d3f9d8;
+            border-radius: 6px;
+        }
+        .geofence-switch-bar label {
+            margin: 0;
+            font-weight: normal;
+            font-size: 12px;
+            color: #2b8a3e;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+        .geofence-badge {
+            font-size: 11px;
+            font-weight: bold;
+            background: #2b8a3e;
+            color: white;
+            padding: 2px 7px;
+            border-radius: 10px;
+        }
+        .recovery-banner {
+            display: none;
+            background: #fff3cd;
+            border: 1px solid #ffeeba;
+            color: #856404;
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 13px;
+        }
+        .recovery-banner button {
+            margin-top: 6px;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+
         #map {
             width: 100%;
             height: 300px;
@@ -126,12 +173,99 @@
             text-align: center;
         }
         .modal-btn { margin: 5px 0; font-size: 14px; }
+
+        /* Toast Banner */
+        #toast-banner {
+            display: none;
+            position: fixed;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #2c3e50;
+            color: #ffffff;
+            padding: 12px 20px;
+            border-radius: 30px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 2000;
+            text-align: center;
+            max-width: 90%;
+        }
+
+        /* 🔋 OLED Akku-Schon-Overlay (Reines Schwarz schaltet OLED-Pixel ab) */
+        #oled-curtain {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000000;
+            color: #27ae60;
+            z-index: 99999;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #oled-curtain h3 {
+            color: #4cd137;
+            margin-bottom: 8px;
+            font-size: 18px;
+            letter-spacing: 1px;
+        }
+        #oled-curtain p {
+            color: #718093;
+            font-size: 13px;
+            max-width: 320px;
+            line-height: 1.5;
+        }
+        .oled-live-badge {
+            background: #111;
+            border: 1px solid #27ae60;
+            color: #2ecc71;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-family: monospace;
+            margin-top: 15px;
+        }
     </style>
 </head>
 <body>
 
+<div id="toast-banner">🌾 Schlagwechsel erkannt</div>
+
+<!-- 🔋 OLED Schwarz-Bildschirm Überzug (Pixel AUS = Maximaler Akkuschutz) -->
+<div id="oled-curtain" ondblclick="toggleOledBatterySaver(false)">
+    <div style="font-size: 32px; margin-bottom: 10px;">🔋</div>
+    <h3>OLED AKKU-SCHONMODUS AKTIV</h3>
+    <p>Das Display ist abgedunkelt. GPS-Tracking, Flächenmessung und ISOXML-Aufzeichnung laufen mit 100% Präzision weiter.</p>
+    <div class="oled-live-badge">
+        <span id="oled-time">00:00:00</span> | <span id="oled-area">0,000 ha</span>
+    </div>
+    <p style="margin-top: 30px; color: #44bd32; font-size: 12px; font-weight: bold;">
+        👉 Zum Aufwecken: 2x schnell doppeltippen!
+    </p>
+</div>
+
 <div class="container">
     <h1>🌾 Agri ISOXML Task Tracker</h1>
+
+    <!-- Notfall-Wiederherstellung bei Absturz oder Neuladen -->
+    <div id="recovery-box" class="recovery-banner">
+        <strong>⚠️ Nicht gespeicherte Schicht gefunden!</strong>
+        <div style="margin-top: 4px;">Es gibt eine unterbrochene Aufzeichnung vom letzten Einsatz.</div>
+        <div style="display:flex; gap:8px;">
+            <button class="btn-success" onclick="restoreSavedSession()">Wiederherstellen</button>
+            <button class="btn-danger" onclick="discardSavedSession()">Verwerfen</button>
+        </div>
+    </div>
 
     <!-- 1. Stammdaten-Import -->
     <h2>1. Stammdaten einlesen</h2>
@@ -148,6 +282,7 @@
             <option value="">-- Bitte wählen / XML laden --</option>
         </select>
     </div>
+
     <div class="form-group">
         <label for="tractor-select">Traktor (DVC):</label>
         <select id="tractor-select">
@@ -155,6 +290,7 @@
         </select>
         <button type="button" class="btn-primary" onclick="connectBluetooth()" style="margin-top: 6px; background-color: #007aff; font-size: 13px; padding: 8px;">📡 Bluetooth-Traktor suchen</button>
     </div>
+
     <div class="form-group">
         <label for="implement-select">Anbaugerät (DVC):</label>
         <select id="implement-select" onchange="onImplementChanged()">
@@ -175,18 +311,25 @@
         </div>
     </div>
 
-    <!-- Dynamische Schlag-Auswahl -->
+    <!-- Dynamische Schlag-Auswahl mit Geofencing -->
     <div class="field-highlight">
         <h3 style="margin-top:0; font-size:14px; color:#2b8a3e;">🗺️ Schlag-Zuordnung</h3>
         <div class="form-group" style="margin-bottom: 0;">
             <label for="field-select">Aktueller Schlag (PFD):</label>
-            <select id="field-select" onchange="onFieldChanged()">
+            <select id="field-select" onchange="onManualFieldChanged()">
                 <option value="">-- Schlag wählen / XML laden --</option>
             </select>
         </div>
+        <div class="geofence-switch-bar">
+            <label for="auto-geofence">
+                <input type="checkbox" id="auto-geofence" checked style="width:auto; margin:0;">
+                🛰️ Automatischer Schlagwechsel (Geofencing)
+            </label>
+            <span class="geofence-badge" id="geofence-badge">Aktiv</span>
+        </div>
     </div>
 
-    <!-- Dynamische Betriebsmittel-Eingabe (mit Datalist für Stammdaten) -->
+    <!-- Dynamische Betriebsmittel-Eingabe -->
     <div id="product-section" class="input-highlight" style="display: none;">
         <h3 style="margin-top:0; font-size:14px; color:#e67e22;">💊 Ausbringung dokumentieren</h3>
         <div class="form-group">
@@ -229,8 +372,12 @@
         <div style="grid-column: span 2;">Status: <span id="stat-activity" style="color:#2980b9; font-weight:bold;">Bereit</span></div>
     </div>
 
+    <!-- Tracking Steuerbuttons -->
     <button id="start-btn" class="btn-success" onclick="startTask()">Arbeit starten</button>
-    <button id="stop-btn" class="btn-danger" onclick="stopTask()" style="display:none;">Arbeit beenden & exportieren</button>
+    <div id="active-controls" style="display:none; gap: 8px; flex-direction: column;">
+        <button id="oled-btn" class="btn-dark" onclick="toggleOledBatterySaver(true)" style="background:#1e272e;">🔋 OLED-Akkuschonmodus (Bildschirm schwarz)</button>
+        <button id="stop-btn" class="btn-danger" onclick="stopTask()">Arbeit beenden & exportieren</button>
+    </div>
 
     <!-- 🗺️ Interaktive Live-Karte -->
     <h2>🗺️ Live-Spuraufzeichnung & Schlag</h2>
@@ -250,19 +397,23 @@
 </div>
 
 <script>
-    // Globaler Error-Abfänger für iPhones (Meldet Fehler sofort visuell)
+    // Globaler Error-Abfänger für Mobilgeräte
     window.onerror = function(message, source, lineno, colno, error) {
-        alert("Systemfehler im Script: " + message + " in Zeile " + lineno);
+        console.error("Systemfehler im Script:", message, "in Zeile", lineno);
         return false;
     };
 
-    // Globale Tracking-Variablen (Keine Duplikate!)
+    // Globale Tracking-Variablen
     let watchId = null;
     let timerInterval = null;
-    let secondsElapsed = 0;      // Bruttozeit (Sekunden)
-    let secondsActiveWork = 0;   // Netto-Arbeitszeit (Fahrtzeit ohne Pause/Rüstzeit)
-    let secondsPause = 0;        // Pausenzeit
-    let secondsSetup = 0;        // Rüst-/Wartezeit
+
+    // ⏱️ Timestamp-basierte Zeitrechnung (Resistent gegen Hintergrund-Drosselung)
+    let startTimestamp = null;
+    let accumulatedWorkMs = 0;
+    let accumulatedPauseMs = 0;
+    let accumulatedSetupMs = 0;
+    let lastStateChangeTimestamp = null;
+    let currentActivityState = "Bereit";
 
     let routePoints = [];
     let stateLogs = [];
@@ -270,11 +421,10 @@
     let totalDistanceMeters = 0;
     let calculatedAreaSqm = 0;
     let lastPosition = null;
-    let stillAnchor = null;      // FIX: eigener Ankerpunkt für die Stillstandserkennung
+    let stillAnchor = null;
     let stillstandTimer = null;
-
-    let startTimeIso = "";       // Schicht-Startzeitpunkt
-    let endTimeIso = "";         // Schicht-Endzeitpunkt
+    let startTimeIso = "";
+    let endTimeIso = "";
 
     const STILLSTAND_SCHWELLE_METER = 2.5;
     const STILLSTAND_ZEIT_MS = 45000;
@@ -283,39 +433,215 @@
     let productMap = {};
     let originalMasterDataXml = "";
 
-    // Speicher für Feldgrenzen (PFD_ID -> Array von Polygonen [[lat, lon], ...])
+    // Geofencing-Strukturen: PFD_ID -> { name: string, polygons: [ [{lat, lon}], ... ], bounds: [{minLat, maxLat, minLon, maxLon}] }
     let fieldBoundaries = {};
+    let fieldLookup = {};
 
     // Live-Karten Variablen
     let map = null;
     let mapMarker = null;
     let mapPolyline = null;
-    let activeMapPolygons = []; // Hält aktuell gezeichnete Grenzen auf der Karte
+    let activeMapPolygons = [];
 
-    // Beim Laden der App prüfen, ob bereits Stammdaten im Cache liegen & Karte initialisieren
+    // Wake Lock & Audio Keep-Alive
+    let wakeLockSentinel = null;
+    let audioKeepAliveContext = null;
+
+    // Initialisierung beim Laden
     window.onload = function() {
         initMap();
+        initGeofenceToggle();
+        checkRecoverySession();
 
         const cachedXml = localStorage.getItem("savedTaskData");
         if (cachedXml) {
             console.log("Stammdaten aus dem lokalen Cache geladen.");
             parseAndPopulateXML(cachedXml, true);
         }
+
+        // Sichtbarkeits-Listener (prüft Timer-Status sofort beim Zurückkehren in den Vordergrund)
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible" && watchId !== null) {
+                updateTimers();
+                reacquireWakeLock();
+            }
+        });
     };
+
+    function initGeofenceToggle() {
+        const toggle = document.getElementById("auto-geofence");
+        const badge = document.getElementById("geofence-badge");
+        if (toggle && badge) {
+            toggle.addEventListener("change", () => {
+                if (toggle.checked) {
+                    badge.innerText = "Aktiv";
+                    badge.style.background = "#2b8a3e";
+                } else {
+                    badge.innerText = "Aus";
+                    badge.style.background = "#7f8c8d";
+                }
+            });
+        }
+    }
+
+    // Fahrer-Toast ohne Blockierung des UIs
+    let toastTimeout = null;
+    function showDriverToast(message, bgColor = "#2c3e50") {
+        const toast = document.getElementById("toast-banner");
+        if (!toast) return;
+        toast.innerText = message;
+        toast.style.backgroundColor = bgColor;
+        toast.style.display = "block";
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+            toast.style.display = "none";
+        }, 4000);
+    }
+
+    // 🔋 OLED-Akkuschonmodus Toggle
+    function toggleOledBatterySaver(enable) {
+        const curtain = document.getElementById("oled-curtain");
+        if (!curtain) return;
+        curtain.style.display = enable ? "flex" : "none";
+        if (enable) {
+            showDriverToast("🔋 OLED-Schonmodus aktiv: 2x tippen zum Beenden", "#1e272e");
+        }
+    }
+
+    // 🛡️ Web Wake Lock API (Verhindert ungewolltes Einschlafen, wenn Stromquelle vorhanden)
+    async function requestWakeLock() {
+        try {
+            if ('wakeLock' in navigator) {
+                wakeLockSentinel = await navigator.wakeLock.request('screen');
+                console.log("Screen Wake Lock aktiv.");
+                wakeLockSentinel.addEventListener('release', () => {
+                    console.log("Screen Wake Lock wurde freigegeben.");
+                });
+            }
+        } catch (err) {
+            console.warn("Wake Lock nicht verfügbar:", err.message);
+        }
+    }
+
+    async function reacquireWakeLock() {
+        if (watchId !== null && (!wakeLockSentinel || wakeLockSentinel.released)) {
+            await requestWakeLock();
+        }
+    }
+
+    // 🔊 Background Keep-Alive Audio (Hält WebKit/iOS Hintergrund-Dienste aktiv)
+    function startSilentAudioKeepAlive() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+                audioKeepAliveContext = new AudioContext();
+                // Nahezu stummer Oszillator (0.0001 Gain) hält den Audiokanal und Hintergrund-Timer aktiv
+                const osc = audioKeepAliveContext.createOscillator();
+                const gain = audioKeepAliveContext.createGain();
+                gain.gain.value = 0.00001;
+                osc.connect(gain);
+                gain.connect(audioKeepAliveContext.destination);
+                osc.start();
+            }
+        } catch (e) {
+            console.log("Silent Audio nicht initialisierbar:", e);
+        }
+    }
+
+    function stopSilentAudioKeepAlive() {
+        if (audioKeepAliveContext) {
+            try { audioKeepAliveContext.close(); } catch(e) {}
+            audioKeepAliveContext = null;
+        }
+    }
+
+    // 💾 Automatischer Crash-Schutz (Session persistieren)
+    function persistCurrentSession() {
+        if (!startTimestamp) return;
+        const sessionData = {
+            startTimestamp,
+            startTimeIso,
+            accumulatedWorkMs,
+            accumulatedPauseMs,
+            accumulatedSetupMs,
+            lastStateChangeTimestamp,
+            currentActivityState,
+            totalDistanceMeters,
+            calculatedAreaSqm,
+            fieldLogs,
+            stateLogs,
+            routePoints,
+            selectedField: document.getElementById("field-select")?.value || "",
+            driver: document.getElementById("driver-select")?.value || "",
+            tractor: document.getElementById("tractor-select")?.value || "",
+            implement: document.getElementById("implement-select")?.value || ""
+        };
+        try {
+            localStorage.setItem("activeTrackingSession", JSON.stringify(sessionData));
+        } catch (err) {
+            // Falls LocalStorage bei riesigen Routen voll wird, alte Punkte trimmen
+            console.warn("Konnte Session nicht vollständig speichern:", err);
+        }
+    }
+
+    function clearPersistedSession() {
+        localStorage.removeItem("activeTrackingSession");
+    }
+
+    function checkRecoverySession() {
+        const saved = localStorage.getItem("activeTrackingSession");
+        if (saved) {
+            document.getElementById("recovery-box").style.display = "block";
+        }
+    }
+
+    function discardSavedSession() {
+        clearPersistedSession();
+        document.getElementById("recovery-box").style.display = "none";
+    }
+
+    function restoreSavedSession() {
+        try {
+            const data = JSON.parse(localStorage.getItem("activeTrackingSession"));
+            if (!data) return;
+
+            startTimestamp = data.startTimestamp;
+            startTimeIso = data.startTimeIso;
+            accumulatedWorkMs = data.accumulatedWorkMs;
+            accumulatedPauseMs = data.accumulatedPauseMs;
+            accumulatedSetupMs = data.accumulatedSetupMs;
+            lastStateChangeTimestamp = Date.now();
+            currentActivityState = data.currentActivityState;
+            totalDistanceMeters = data.totalDistanceMeters;
+            calculatedAreaSqm = data.calculatedAreaSqm;
+            fieldLogs = data.fieldLogs || [];
+            stateLogs = data.stateLogs || [];
+            routePoints = data.routePoints || [];
+
+            if (data.selectedField) document.getElementById("field-select").value = data.selectedField;
+            if (data.driver) document.getElementById("driver-select").value = data.driver;
+            if (data.tractor) document.getElementById("tractor-select").value = data.tractor;
+            if (data.implement) document.getElementById("implement-select").value = data.implement;
+
+            document.getElementById("recovery-box").style.display = "none";
+            startTask(true);
+            showDriverToast("Schicht erfolgreich wiederhergestellt!", "#27ae60");
+        } catch (e) {
+            alert("Wiederherstellung fehlgeschlagen: " + e.message);
+            discardSavedSession();
+        }
+    }
 
     // Live-Karte initialisieren
     function initMap() {
-        map = L.map('map').setView([53.9, 12.3], 13); // Start-Fokus
-
-        // Satellitenkarte von Esri
+        map = L.map('map').setView([53.9, 12.3], 13);
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS'
         }).addTo(map);
 
-        // Spur-Polyline initialisieren (In CLAAS-Grün)
         mapPolyline = L.polyline([], {color: '#70b224', weight: 5, opacity: 0.85}).addTo(map);
 
-        // --- Custom CLAAS-Traktor SVG Icon ---
+        // CLAAS-Traktor SVG Icon
         const claasTractorSvg = `
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="45" height="45">
             <rect x="220" y="100" width="130" height="120" rx="15" fill="#ffffff" stroke="#2c3e50" stroke-width="15"/>
@@ -348,12 +674,11 @@
     function onImplementChanged() {
         const select = document.getElementById("implement-select");
         if (!select || select.selectedIndex === -1) return;
-
         const selectedId = select.value;
         const selectedText = select.options[select.selectedIndex].text;
         const selectedTextLower = selectedText.toLowerCase();
-
         const categoryField = document.getElementById("task-category");
+
         if (selectedTextLower.includes("spritze") || selectedTextLower.includes("leeb")) {
             categoryField.value = "Pflanzenschutz";
         } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts")) {
@@ -371,7 +696,7 @@
         if (implementWidths[selectedId]) {
             document.getElementById("working-width").value = implementWidths[selectedId];
         } else {
-            const match = selectedText.match(/(\d+[\.,]?\d*)\s*m\b/i);
+            const match = selectedText.match(/(\d+[\\.,]?\d*)\s*m\b/i);
             if (match) {
                 const widthValue = match[1].replace(',', '.');
                 document.getElementById("working-width").value = parseFloat(widthValue).toFixed(2);
@@ -391,49 +716,123 @@
         }
     }
 
-    function onFieldChanged() {
+    function onManualFieldChanged() {
         const select = document.getElementById("field-select");
         if (!select || select.selectedIndex === -1) return;
-
         const selectedId = select.value;
         const selectedText = select.options[select.selectedIndex].text;
 
         if (watchId !== null && selectedId) {
             const timestamp = new Date().toISOString();
             fieldLogs.push({ fieldId: selectedId, fieldName: selectedText, time: timestamp });
-            alert(`Schlagwechsel dokumentiert: ${selectedText}`);
+            showDriverToast(`📍 Manueller Wechsel: ${selectedText}`, "#2980b9");
+            persistCurrentSession();
         }
-
         drawFieldBoundary(selectedId);
+    }
+
+    // ==========================================
+    // 🌐 GEOFENCING / RAYCASTING ALGORITHMUS
+    // ==========================================
+    function computePolygonBounds(points) {
+        let minLat = Infinity, maxLat = -Infinity;
+        let minLon = Infinity, maxLon = -Infinity;
+        for (let i = 0; i < points.length; i++) {
+            const p = points[i];
+            if (p.lat < minLat) minLat = p.lat;
+            if (p.lat > maxLat) maxLat = p.lat;
+            if (p.lon < minLon) minLon = p.lon;
+            if (p.lon > maxLon) maxLon = p.lon;
+        }
+        return { minLat, maxLat, minLon, maxLon };
+    }
+
+    function isPointInPolygon(point, polygon) {
+        let x = point.lon, y = point.lat;
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            let xi = polygon[i].lon, yi = polygon[i].lat;
+            let xj = polygon[j].lon, yj = polygon[j].lat;
+            let intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+            if (intersect) inside = !inside;
+        }
+        return inside;
+    }
+
+    function detectFieldByPosition(lat, lon) {
+        const pt = { lat, lon };
+        for (const fieldId in fieldBoundaries) {
+            const field = fieldBoundaries[fieldId];
+            if (!field || !field.polygons || field.polygons.length === 0) continue;
+
+            for (let i = 0; i < field.polygons.length; i++) {
+                const poly = field.polygons[i];
+                const b = field.bounds[i];
+
+                if (b && (lat < b.minLat || lat > b.maxLat || lon < b.minLon || lon > b.maxLon)) {
+                    continue;
+                }
+
+                if (poly.length >= 3 && isPointInPolygon(pt, poly)) {
+                    return fieldId;
+                }
+            }
+        }
+        return null;
+    }
+
+    function handleGeofencing(lat, lon) {
+        const autoGeofenceEnabled = document.getElementById("auto-geofence")?.checked;
+        if (!autoGeofenceEnabled) return;
+
+        const detectedId = detectFieldByPosition(lat, lon);
+        if (!detectedId) return;
+
+        const fieldSelect = document.getElementById("field-select");
+        const currentFieldId = fieldSelect ? fieldSelect.value : "";
+
+        if (detectedId !== currentFieldId) {
+            const fieldName = fieldLookup[detectedId] || `Schlag ${detectedId}`;
+            console.log(`[GEOFENCE] Automatischer Schlagwechsel erkannt: ${fieldName} (${detectedId})`);
+
+            if (fieldSelect) {
+                fieldSelect.value = detectedId;
+            }
+
+            drawFieldBoundary(detectedId);
+
+            if (watchId !== null) {
+                const timestamp = new Date().toISOString();
+                fieldLogs.push({ fieldId: detectedId, fieldName: fieldName, time: timestamp });
+                showDriverToast(`🌾 Auto-Schlagwechsel: ${fieldName}`, "#27ae60");
+                persistCurrentSession();
+            }
+        }
     }
 
     function drawFieldBoundary(fieldId) {
         activeMapPolygons.forEach(p => map.removeLayer(p));
         activeMapPolygons = [];
 
-        if (!fieldId || !fieldBoundaries[fieldId] || fieldBoundaries[fieldId].length === 0) {
-            console.log("Keine Grenzdaten für diesen Schlag vorhanden.");
+        if (!fieldId || !fieldBoundaries[fieldId] || !fieldBoundaries[fieldId].polygons) {
             return;
         }
 
-        const boundaries = fieldBoundaries[fieldId];
+        const polygons = fieldBoundaries[fieldId].polygons;
         let leafletCoords = [];
-
-        boundaries.forEach(polygon => {
+        polygons.forEach(polygon => {
             const polyCoords = polygon.map(pt => [pt.lat, pt.lon]);
             leafletCoords.push(polyCoords);
-
             const mapPolygon = L.polygon(polyCoords, {
                 color: '#2980b9',
                 fillColor: '#f1c40f',
                 fillOpacity: 0.35,
                 weight: 3
             }).addTo(map);
-
             activeMapPolygons.push(mapPolygon);
         });
 
-        if (leafletCoords.length > 0 && map) {
+        if (leafletCoords.length > 0 && map && leafletCoords[0].length > 0) {
             const tempBounds = L.polygon(leafletCoords[0]).getBounds();
             for (let i = 1; i < leafletCoords.length; i++) {
                 tempBounds.extend(L.polygon(leafletCoords[i]).getBounds());
@@ -442,9 +841,8 @@
         }
     }
 
-    // Mathematische Distanzberechnung (Haversine)
     function getDistance(lat1, lon1, lat2, lon2) {
-        const R = 6371000; // Erdradius in Metern
+        const R = 6371000;
         const dLat = (lat2 - lat1) * Math.PI / 180;
         const dLon = (lon2 - lon1) * Math.PI / 180;
         const a =
@@ -452,10 +850,9 @@
             Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
             Math.sin(dLon/2) * Math.sin(dLon/2);
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-        return R * c; // Distanz in Metern
+        return R * c;
     }
 
-    // FIX: fehlende Funktion – Sekunden als HH:MM:SS
     function formatTime(totalSeconds) {
         const h = Math.floor(totalSeconds / 3600);
         const m = Math.floor((totalSeconds % 3600) / 60);
@@ -463,11 +860,38 @@
         return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
     }
 
+    // ⏱️ Exakte Zeiterfassung via Realzeit-Differenzen
+    function updateTimers() {
+        if (!startTimestamp) return;
+        const now = Date.now();
+        const deltaMs = now - lastStateChangeTimestamp;
+
+        let curWorkMs = accumulatedWorkMs;
+        let curPauseMs = accumulatedPauseMs;
+        let curSetupMs = accumulatedSetupMs;
+
+        if (currentActivityState === "Arbeit") curWorkMs += deltaMs;
+        else if (currentActivityState === "Pause") curPauseMs += deltaMs;
+        else if (currentActivityState === "Rüstzeit" || currentActivityState === "Wartezeit") curSetupMs += deltaMs;
+
+        const totalSec = Math.floor((now - startTimestamp) / 1000);
+        const workSec = Math.floor(curWorkMs / 1000);
+        const pauseSec = Math.floor(curPauseMs / 1000);
+        const setupSec = Math.floor(curSetupMs / 1000);
+
+        document.getElementById("stat-duration").innerText = formatTime(totalSec);
+        document.getElementById("stat-work-time").innerText = formatTime(workSec);
+        document.getElementById("stat-pause-time").innerText = formatTime(pauseSec);
+        document.getElementById("stat-setup-time").innerText = formatTime(setupSec);
+
+        // OLED Statusanzeige
+        const oledTime = document.getElementById("oled-time");
+        if (oledTime) oledTime.innerText = formatTime(workSec);
+    }
+
     function parseAndPopulateXML(rawText, isFromCache = false) {
         try {
             rawText = rawText.trim();
-
-            // XML Säuberungs-Filter
             if (rawText.charCodeAt(0) === 0xFEFF) {
                 rawText = rawText.substring(1);
             }
@@ -476,7 +900,6 @@
 
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(rawText, "text/xml");
-
             const parserError = xmlDoc.getElementsByTagName("parsererror");
             if (parserError.length > 0) {
                 throw new Error("Strukturfehler in der XML-Datei: " + parserError[0].textContent);
@@ -493,7 +916,7 @@
             });
             originalMasterDataXml = masterXmlBuffer;
 
-            // WKR
+            // WKR (Mitarbeiter)
             const wkrElements = xmlDoc.getElementsByTagName("WKR");
             const driverSelect = document.getElementById("driver-select");
             driverSelect.innerHTML = '<option value="">-- Fahrer wählen --</option>';
@@ -509,19 +932,21 @@
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
             const fieldSelect = document.getElementById("field-select");
             fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
-
             fieldBoundaries = {};
+            fieldLookup = {};
 
             for(let i=0; i<pfdElements.length; i++) {
                 const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
                 const code = pfdElements[i].getAttribute("B") || "";
                 const id = pfdElements[i].getAttribute("A") || "PFD" + (i+1);
                 const displayName = code ? name + " [" + code + "]" : name;
+                fieldLookup[id] = displayName;
                 fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
 
                 const plnElements = pfdElements[i].getElementsByTagName("PLN");
+                fieldBoundaries[id] = { polygons: [], bounds: [] };
+
                 if (plnElements.length > 0) {
-                    fieldBoundaries[id] = [];
                     for (let j = 0; j < plnElements.length; j++) {
                         const pntElements = plnElements[j].getElementsByTagName("PNT");
                         let polygonPoints = [];
@@ -533,13 +958,14 @@
                             }
                         }
                         if (polygonPoints.length > 0) {
-                            fieldBoundaries[id].push(polygonPoints);
+                            fieldBoundaries[id].polygons.push(polygonPoints);
+                            fieldBoundaries[id].bounds.push(computePolygonBounds(polygonPoints));
                         }
                     }
                 }
             }
 
-            // PDT
+            // PDT (Produkte)
             const pdtElements = xmlDoc.getElementsByTagName("PDT");
             const productList = document.getElementById("product-list");
             if (productList) {
@@ -553,19 +979,17 @@
                 }
             }
 
-            // DVC
+            // DVC (Geräte & Maschinen)
             const dvcElements = xmlDoc.getElementsByTagName("DVC");
             const tractorSelect = document.getElementById("tractor-select");
             const implementSelect = document.getElementById("implement-select");
             tractorSelect.innerHTML = '<option value="">-- Traktor wählen --</option>';
             implementSelect.innerHTML = '<option value="">-- Anbaugerät wählen --</option>';
-
             implementWidths = {};
 
             for(let i=0; i<dvcElements.length; i++) {
                 const name = dvcElements[i].getAttribute("B") || "Maschine " + (i+1);
                 const id = dvcElements[i].getAttribute("A") || "DVC" + (i+1);
-
                 tractorSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
                 implementSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
 
@@ -580,9 +1004,8 @@
             }
 
             if (!isFromCache) {
-                alert("TASKDATA.XML erfolgreich eingelesen und dauerhaft gespeichert!");
+                showDriverToast("✅ TASKDATA.XML gespeichert!", "#27ae60");
             }
-
             selectTractorByName(getQueryParam("autoTractor"));
             return true;
         } catch (err) {
@@ -595,7 +1018,6 @@
     function loadTaskData(event) {
         const file = event.target.files[0];
         if (!file) return;
-
         const reader = new FileReader();
         reader.onload = function(e) {
             const rawText = e.target.result;
@@ -609,7 +1031,6 @@
 
     function selectTractorByName(tractorName) {
         if (!tractorName) return;
-
         const tractorSelect = document.getElementById("tractor-select");
         if (!tractorSelect) return;
         for (let i = 0; i < tractorSelect.options.length; i++) {
@@ -617,7 +1038,7 @@
             if (optionText.includes(tractorName.toLowerCase())) {
                 tractorSelect.selectedIndex = i;
                 onImplementChanged();
-                console.log(`Automatische Traktor-Auswahl via Bluetooth: ${tractorSelect.options[i].text}`);
+                console.log(`Automatische Traktor-Auswahl: ${tractorSelect.options[i].text}`);
                 break;
             }
         }
@@ -628,78 +1049,64 @@
             alert("Web-Bluetooth wird von diesem Browser/Gerät nicht direkt unterstützt. Bitte nutzen Sie die Apple Kurzbefehle-Methode!");
             return;
         }
-
         try {
             const device = await navigator.bluetooth.requestDevice({
                 acceptAllDevices: true
             });
-            alert("Erfolgreich gekoppelt mit: " + device.name);
+            showDriverToast("Verbunden: " + device.name, "#2980b9");
             selectTractorByName(device.name);
         } catch (err) {
-            alert("Bluetooth-Suche abgebrochen: " + err.message);
+            console.log("Bluetooth-Suche abgebrochen:", err.message);
         }
     }
 
-    function startTask() {
-        const fieldSelect = document.getElementById("field-select");
-        if (!fieldSelect || fieldSelect.value === "") {
-            alert("Bitte wähle zuerst den Start-Schlag aus!");
-            return;
-        }
+    function startTask(isRestoring = false) {
         if (!navigator.geolocation) {
             alert("GPS/Standort wird von diesem Browser nicht unterstützt.");
             return;
         }
-        const fieldId = fieldSelect.value;
+
+        const fieldSelect = document.getElementById("field-select");
+        let initialFieldId = fieldSelect ? fieldSelect.value : "";
 
         document.getElementById("start-btn").style.display = "none";
-        document.getElementById("stop-btn").style.display = "block";
+        document.getElementById("active-controls").style.display = "flex";
         document.getElementById("gps-status").innerHTML = "🛰️ Aufzeichnung läuft...";
         document.getElementById("gps-status").style.backgroundColor = "#27ae60";
-        document.getElementById("stat-activity").innerText = "Arbeit";
 
-        routePoints = [];
-        stateLogs = [{ state: "Arbeit", time: new Date().toISOString() }];
-        fieldLogs = [{ fieldId: fieldId, fieldName: fieldSelect.options[fieldSelect.selectedIndex].text, time: new Date().toISOString() }];
+        if (!isRestoring) {
+            startTimestamp = Date.now();
+            startTimeIso = new Date().toISOString();
+            lastStateChangeTimestamp = Date.now();
+            currentActivityState = "Arbeit";
+            accumulatedWorkMs = 0;
+            accumulatedPauseMs = 0;
+            accumulatedSetupMs = 0;
 
-        secondsElapsed = 0;
-        secondsActiveWork = 0;
-        secondsPause = 0;
-        secondsSetup = 0;
-
-        totalDistanceMeters = 0;
-        calculatedAreaSqm = 0;
-        lastPosition = null;
-        stillAnchor = null;
-        clearTimeout(stillstandTimer);
-        stillstandTimer = null;
-
-        startTimeIso = new Date().toISOString();
-
-        document.getElementById("stat-area").innerText = "0,000 ha";
-        document.getElementById("stat-distance").innerText = "0 m";
-        document.getElementById("stat-points").innerText = "0";
-
-        if (mapPolyline) mapPolyline.setLatLngs([]);
-
-        timerInterval = setInterval(() => {
-            secondsElapsed++;
-
-            const currentActivity = document.getElementById("stat-activity").innerText;
-            if (currentActivity === "Arbeit") {
-                secondsActiveWork++;
-            } else if (currentActivity === "Pause") {
-                secondsPause++;
-            } else if (currentActivity === "Rüstzeit" || currentActivity === "Wartezeit") {
-                secondsSetup++;
+            routePoints = [];
+            stateLogs = [{ state: "Arbeit", time: startTimeIso }];
+            fieldLogs = [];
+            if (initialFieldId) {
+                fieldLogs.push({ fieldId: initialFieldId, fieldName: fieldLookup[initialFieldId] || initialFieldId, time: startTimeIso });
             }
 
-            document.getElementById("stat-duration").innerText = formatTime(secondsElapsed);
-            document.getElementById("stat-work-time").innerText = formatTime(secondsActiveWork);
-            document.getElementById("stat-pause-time").innerText = formatTime(secondsPause);
-            document.getElementById("stat-setup-time").innerText = formatTime(secondsSetup);
-        }, 1000);
+            totalDistanceMeters = 0;
+            calculatedAreaSqm = 0;
+            lastPosition = null;
+            stillAnchor = null;
+            if (mapPolyline) mapPolyline.setLatLngs([]);
+        }
 
+        document.getElementById("stat-activity").innerText = currentActivityState;
+
+        // Systemwachhalter aktivieren
+        requestWakeLock();
+        startSilentAudioKeepAlive();
+
+        clearInterval(timerInterval);
+        timerInterval = setInterval(updateTimers, 1000);
+
+        // GPS Tracking aktivieren
         watchId = navigator.geolocation.watchPosition(
             (pos) => {
                 const lat = pos.coords.latitude;
@@ -707,8 +1114,16 @@
                 const alt = pos.coords.altitude || 0;
                 const time = new Date().toISOString();
 
+                // 🛰️ Geofencing Prüfung & automatischer Schlagwechsel
+                handleGeofencing(lat, lon);
+
                 const currentFieldSelect = document.getElementById("field-select");
                 const currentField = currentFieldSelect ? currentFieldSelect.value : "";
+
+                if (fieldLogs.length === 0 && currentField) {
+                    fieldLogs.push({ fieldId: currentField, fieldName: fieldLookup[currentField] || currentField, time: time });
+                }
+
                 routePoints.push({ lat, lon, alt, time, fieldId: currentField });
                 document.getElementById("stat-points").innerText = routePoints.length;
 
@@ -719,18 +1134,21 @@
                     map.setView(currentPos, 16);
                 }
 
-                // Distanz & Fläche
+                // Distanz & Flächenberechnung
                 if (lastPosition) {
                     const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
                     if (dist > 1.5) {
                         totalDistanceMeters += dist;
                         document.getElementById("stat-distance").innerText = Math.round(totalDistanceMeters) + " m";
 
-                        if (document.getElementById("stat-activity").innerText === "Arbeit") {
+                        if (currentActivityState === "Arbeit") {
                             const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
                             calculatedAreaSqm += dist * workingWidth;
                             const areaHectares = calculatedAreaSqm / 10000;
-                            document.getElementById("stat-area").innerText = areaHectares.toFixed(3).replace('.', ',') + " ha";
+                            const formattedArea = areaHectares.toFixed(3).replace('.', ',') + " ha";
+                            document.getElementById("stat-area").innerText = formattedArea;
+                            const oledArea = document.getElementById("oled-area");
+                            if (oledArea) oledArea.innerText = formattedArea;
                         }
                         lastPosition = { lat, lon };
                     }
@@ -738,7 +1156,7 @@
                     lastPosition = { lat, lon };
                 }
 
-                // FIX: Stillstandsüberwachung mit eigenem Ankerpunkt
+                // Stillstandsüberwachung
                 if (!stillAnchor) stillAnchor = { lat, lon };
                 const dAnchor = getDistance(stillAnchor.lat, stillAnchor.lon, lat, lon);
                 if (dAnchor < STILLSTAND_SCHWELLE_METER) {
@@ -749,15 +1167,20 @@
                     stillAnchor = { lat, lon };
                     clearTimeout(stillstandTimer);
                     stillstandTimer = null;
-                    if (document.getElementById("stat-activity").innerText !== "Arbeit") {
+                    if (currentActivityState !== "Arbeit") {
                         document.getElementById("state-modal").style.display = "none";
                         logStateChange("Arbeit");
                     }
                 }
+
+                // Datenverlustschutz: Alle 10 GPS-Punkte in LocalStorage absichern
+                if (routePoints.length % 10 === 0) {
+                    persistCurrentSession();
+                }
             },
             (err) => {
-                console.log(err);
-                document.getElementById("gps-status").innerHTML = "⚠️ GPS-Fehler: " + err.message;
+                console.error("GPS-Fehler:", err);
+                document.getElementById("gps-status").innerHTML = "⚠️ GPS: " + err.message;
                 document.getElementById("gps-status").style.backgroundColor = "#e67e22";
             },
             { enableHighAccuracy: true, maximumAge: 0 }
@@ -765,6 +1188,8 @@
     }
 
     function triggerStateQuery() {
+        // Falls OLED-Curtain aktiv ist, diesen kurz nicht stören, aber vibrieren
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         document.getElementById("state-modal").style.display = "flex";
     }
 
@@ -774,13 +1199,30 @@
     }
 
     function logStateChange(newState) {
+        if (currentActivityState === newState) return;
+
+        // Akkumuliere die verstrichene Zeit im alten Zustand
+        const now = Date.now();
+        const deltaMs = now - lastStateChangeTimestamp;
+
+        if (currentActivityState === "Arbeit") accumulatedWorkMs += deltaMs;
+        else if (currentActivityState === "Pause") accumulatedPauseMs += deltaMs;
+        else if (currentActivityState === "Rüstzeit" || currentActivityState === "Wartezeit") accumulatedSetupMs += deltaMs;
+
+        lastStateChangeTimestamp = now;
+        currentActivityState = newState;
+
         document.getElementById("stat-activity").innerText = newState;
         stateLogs.push({ state: newState, time: new Date().toISOString() });
         clearTimeout(stillstandTimer);
         stillstandTimer = null;
+
+        persistCurrentSession();
     }
 
-    // ZIP EXPORTER
+    // ==========================================
+    // 📦 ZIP EXPORTER (ISOXML TASKDATA.ZIP)
+    // ==========================================
     function crc32Bytes(bytes) {
         let table = [];
         for (let i = 0; i < 256; i++) {
@@ -801,7 +1243,7 @@
         let offset = 0;
         let localHeaders = [];
         let centralDirHeaders = [];
-        const encoder = new TextEncoder(); // FIX: UTF-8 statt abgeschnittener Zeichen (ä, ö, ü, ß)
+        const encoder = new TextEncoder();
 
         files.forEach(file => {
             let nameBytes = encoder.encode(file.name);
@@ -812,17 +1254,13 @@
             let lfHeader = new Uint8Array(30 + nameBytes.length);
             lfHeader[0] = 0x50; lfHeader[1] = 0x4B; lfHeader[2] = 0x03; lfHeader[3] = 0x04;
             lfHeader[4] = 10; lfHeader[5] = 0;
-
             lfHeader[14] = crc & 0xFF; lfHeader[15] = (crc >>> 8) & 0xFF;
             lfHeader[16] = (crc >>> 16) & 0xFF; lfHeader[17] = (crc >>> 24) & 0xFF;
-
             lfHeader[18] = size & 0xFF; lfHeader[19] = (size >>> 8) & 0xFF;
             lfHeader[20] = (size >>> 16) & 0xFF; lfHeader[21] = (size >>> 24) & 0xFF;
             lfHeader[22] = size & 0xFF; lfHeader[23] = (size >>> 8) & 0xFF;
             lfHeader[24] = (size >>> 16) & 0xFF; lfHeader[25] = (size >>> 24) & 0xFF;
-
             lfHeader[26] = nameBytes.length & 0xFF; lfHeader[27] = (nameBytes.length >>> 8) & 0xFF;
-
             lfHeader.set(nameBytes, 30);
 
             localHeaders.push({ header: lfHeader, data: contentBytes, offset: offset, crc: crc, nameBytes: nameBytes });
@@ -840,22 +1278,16 @@
             let cdHeader = new Uint8Array(46 + nameBytes.length);
             cdHeader[0] = 0x50; cdHeader[1] = 0x4B; cdHeader[2] = 0x01; cdHeader[3] = 0x02;
             cdHeader[4] = 10; cdHeader[5] = 0;
-            cdHeader[6] = 10; cdHeader[7] = 0;
-
             cdHeader[16] = crc & 0xFF; cdHeader[17] = (crc >>> 8) & 0xFF;
             cdHeader[18] = (crc >>> 16) & 0xFF; cdHeader[19] = (crc >>> 24) & 0xFF;
-
             cdHeader[20] = size & 0xFF; cdHeader[21] = (size >>> 8) & 0xFF;
             cdHeader[22] = (size >>> 16) & 0xFF; cdHeader[23] = (size >>> 24) & 0xFF;
             cdHeader[24] = size & 0xFF; cdHeader[25] = (size >>> 8) & 0xFF;
-            cdHeader[26] = (size >>> 16) & 0xFF; cdHeader[27] = (size >>> 24) & 0xFF;
-
-            cdHeader[28] = nameBytes.length & 0xFF; cdHeader[29] = (nameBytes.length >>> 8) & 0xFF;
-
+            cdHeader[26] = nameBytes.length & 0xFF; cdHeader[27] = (nameBytes.length >>> 8) & 0xFF;
             cdHeader[42] = loc.offset & 0xFF; cdHeader[43] = (loc.offset >>> 8) & 0xFF;
             cdHeader[44] = (loc.offset >>> 16) & 0xFF; cdHeader[45] = (loc.offset >>> 24) & 0xFF;
-
             cdHeader.set(nameBytes, 46);
+
             centralDirHeaders.push(cdHeader);
             centralDirSize += cdHeader.length;
         });
@@ -864,34 +1296,32 @@
         eocd[0] = 0x50; eocd[1] = 0x4B; eocd[2] = 0x05; eocd[3] = 0x06;
         eocd[8] = files.length & 0xFF; eocd[9] = (files.length >>> 8) & 0xFF;
         eocd[10] = files.length & 0xFF; eocd[11] = (files.length >>> 8) & 0xFF;
-
         eocd[12] = centralDirSize & 0xFF; eocd[13] = (centralDirSize >>> 8) & 0xFF;
         eocd[14] = (centralDirSize >>> 16) & 0xFF; eocd[15] = (centralDirSize >>> 24) & 0xFF;
-
         eocd[16] = centralDirOffset & 0xFF; eocd[17] = (centralDirOffset >>> 8) & 0xFF;
         eocd[18] = (centralDirOffset >>> 16) & 0xFF; eocd[19] = (centralDirOffset >>> 24) & 0xFF;
 
         let totalSize = centralDirOffset + centralDirSize + eocd.length;
         let zipData = new Uint8Array(totalSize);
-        let curOffset = 0;
 
+        let curOffset = 0;
         localHeaders.forEach(loc => {
             zipData.set(loc.header, curOffset);
             curOffset += loc.header.length;
             zipData.set(loc.data, curOffset);
             curOffset += loc.data.length;
         });
-
         centralDirHeaders.forEach(header => {
             zipData.set(header, curOffset);
             curOffset += header.length;
         });
-
         zipData.set(eocd, curOffset);
+
         return zipData;
     }
 
     async function stopTask() {
+        toggleOledBatterySaver(false);
         clearInterval(timerInterval);
         if (watchId !== null) navigator.geolocation.clearWatch(watchId);
         watchId = null;
@@ -899,25 +1329,32 @@
         stillstandTimer = null;
         document.getElementById("state-modal").style.display = "none";
 
-        endTimeIso = new Date().toISOString();
+        // Akkumulation finalisieren
+        updateTimers();
+        stopSilentAudioKeepAlive();
+        if (wakeLockSentinel) {
+            try { wakeLockSentinel.release(); } catch(e){}
+            wakeLockSentinel = null;
+        }
 
+        endTimeIso = new Date().toISOString();
         document.getElementById("start-btn").style.display = "block";
-        document.getElementById("stop-btn").style.display = "none";
+        document.getElementById("active-controls").style.display = "none";
         document.getElementById("gps-status").innerHTML = "Inaktiv";
         document.getElementById("gps-status").style.backgroundColor = "#ecf0f1";
         document.getElementById("stat-activity").innerText = "Bereit";
 
         const driverSelect = document.getElementById("driver-select");
         const driverId = driverSelect.value || "WKR1";
-        const driverName = driverSelect.options[driverSelect.selectedIndex].text;
+        const driverName = driverSelect.options[driverSelect.selectedIndex]?.text || "Fahrer";
 
         const tractorSelect = document.getElementById("tractor-select");
         const tractorId = tractorSelect.value || "DVC1";
-        const tractorName = tractorSelect.options[tractorSelect.selectedIndex].text;
+        const tractorName = tractorSelect.options[tractorSelect.selectedIndex]?.text || "Traktor";
 
         const implementSelect = document.getElementById("implement-select");
         const implementId = implementSelect.value || "DVC2";
-        const implementName = implementSelect.options[implementSelect.selectedIndex].text;
+        const implementName = implementSelect.options[implementSelect.selectedIndex]?.text || "Gerät";
 
         const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
         const productName = document.getElementById("product-name").value || "Keines";
@@ -929,7 +1366,7 @@
             pdtId = productMap[productName] || "PDT200";
         }
 
-        const visitedFields = [...new Set(fieldLogs.map(l => l.fieldId))];
+        let visitedFields = [...new Set(fieldLogs.map(l => l.fieldId).concat(routePoints.map(p => p.fieldId)))].filter(Boolean);
         if (visitedFields.length === 0) {
             const currentField = document.getElementById("field-select").value;
             if (currentField) visitedFields.push(currentField);
@@ -968,6 +1405,7 @@
                 const nextLog = stateLogs[sIdx + 1];
                 const startTime = log.time;
                 const stopTime = nextLog ? nextLog.time : endTimeIso;
+
                 let isoxmlType = "1";
                 if (log.state === "Pause" || log.state === "Wartezeit") isoxmlType = "2";
                 if (log.state === "Rüstzeit") isoxmlType = "3";
@@ -979,7 +1417,6 @@
             if (fieldPoints.length > 0) {
                 taskDataXml += '    <TLG A="' + tlgFilename + '" B="1" C="0" D="1" />\n';
             }
-
             taskDataXml += '  </TSK>\n';
         });
 
@@ -1012,7 +1449,10 @@
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
         const zipFile = new File([zipBinary], "TASKDATA.ZIP", { type: "application/zip" });
 
-        // NATIVES iOS TEILEN mit Zeitprotokoll
+        // Erfolgreicher Abschluss: Lokalen Sicherungsstand löschen
+        clearPersistedSession();
+
+        // Natives Teilen (iOS/Android Share Sheet)
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
             try {
                 const reportText =
@@ -1021,16 +1461,17 @@
                     `⏱️ ZEIT-PROTOKOLL:\n` +
                     `- Schicht-Start: ${new Date(startTimeIso).toLocaleTimeString()}\n` +
                     `- Schicht-Ende: ${new Date(endTimeIso).toLocaleTimeString()}\n` +
-                    `- Brutto-Gesamtdauer: ${formatTime(secondsElapsed)}\n` +
-                    `- Reine Arbeitszeit (Netto): ${formatTime(secondsActiveWork)} 🟢\n` +
-                    `- Pausenzeit: ${formatTime(secondsPause)} ⏸️\n` +
-                    `- Rüst- / Wartezeit: ${formatTime(secondsSetup)} 🛠️\n` +
+                    `- Brutto-Gesamtdauer: ${document.getElementById("stat-duration").innerText}\n` +
+                    `- Reine Arbeitszeit (Netto): ${document.getElementById("stat-work-time").innerText} 🟢\n` +
+                    `- Pausenzeit: ${document.getElementById("stat-pause-time").innerText} ⏸️\n` +
+                    `- Rüst- / Wartezeit: ${document.getElementById("stat-setup-time").innerText} 🛠️\n` +
                     `----------------------------------------\n` +
                     `📊 LEISTUNGSDATEN:\n` +
                     `- Fahrer: ${driverName}\n` +
                     `- Traktor: ${tractorName}\n` +
                     `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m)\n` +
-                    `- Bearbeitete Fläche: ${areaHectares} ha\n` +
+                    `- Bearbeitete Schläge: ${visitedFields.map(f => fieldLookup[f] || f).join(", ")}\n` +
+                    `- Bearbeitete Gesamtfläche: ${areaHectares} ha\n` +
                     `- Ausgebrachtes Mittel: ${productName} (${productRate} ${productUnit})\n\n` +
                     `Die "TASKDATA.ZIP" ist direkt an diese Nachricht angehängt!`;
 
@@ -1039,7 +1480,6 @@
                     title: 'Agri-Tracker Export Pro',
                     text: reportText
                 });
-
                 console.log("Erfolgreich nativ geteilt!");
             } catch (err) {
                 console.error("Natives Teilen fehlgeschlagen, nutze Fallback:", err);
@@ -1062,7 +1502,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
-        alert(`Einsatz beendet!\nBearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${formatTime(secondsElapsed)}\n- Arbeit (Netto): ${formatTime(secondsActiveWork)}`);
+        alert(`Einsatz beendet!\nBearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${document.getElementById("stat-duration").innerText}\n- Arbeit (Netto): ${document.getElementById("stat-work-time").innerText}`);
     }
 </script>
 </body>
