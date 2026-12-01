@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="AgriTracker">
     <link rel="apple-touch-icon" href="https://img.icons8.com/fluency/192/tractor.png">
-    
+
     <!-- Leaflet.js Karten-Ressourcen -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -132,7 +132,7 @@
 
 <div class="container">
     <h1>🌾 Agri ISOXML Task Tracker</h1>
-    
+
     <!-- 1. Stammdaten-Import -->
     <h2>1. Stammdaten einlesen</h2>
     <div class="form-group">
@@ -221,14 +221,14 @@
         <div>Reine Arbeit: <span id="stat-work-time" style="font-weight: bold; color: #27ae60;">00:00:00</span></div>
         <div>Pause: <span id="stat-pause-time" style="font-weight: bold; color: #e67e22;">00:00:00</span></div>
         <div>Rüst/Wartezeit: <span id="stat-setup-time" style="font-weight: bold; color: #9b59b6;">00:00:00</span></div>
-        
+
         <div style="grid-column: span 2; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 4px; margin-top: 5px;">📊 LEISTUNGSDATEN:</div>
         <div>Fläche: <span id="stat-area" style="font-weight: bold; color: #27ae60;">0,000 ha</span></div>
         <div>Distanz: <span id="stat-distance">0 m</span></div>
         <div>GPS-Punkte: <span id="stat-points">0</span></div>
         <div style="grid-column: span 2;">Status: <span id="stat-activity" style="color:#2980b9; font-weight:bold;">Bereit</span></div>
     </div>
-    
+
     <button id="start-btn" class="btn-success" onclick="startTask()">Arbeit starten</button>
     <button id="stop-btn" class="btn-danger" onclick="stopTask()" style="display:none;">Arbeit beenden & exportieren</button>
 
@@ -263,23 +263,24 @@
     let secondsActiveWork = 0;   // Netto-Arbeitszeit (Fahrtzeit ohne Pause/Rüstzeit)
     let secondsPause = 0;        // Pausenzeit
     let secondsSetup = 0;        // Rüst-/Wartezeit
-    
+
     let routePoints = [];
     let stateLogs = [];
-    let fieldLogs = []; 
+    let fieldLogs = [];
     let totalDistanceMeters = 0;
     let calculatedAreaSqm = 0;
     let lastPosition = null;
+    let stillAnchor = null;      // FIX: eigener Ankerpunkt für die Stillstandserkennung
     let stillstandTimer = null;
-    
+
     let startTimeIso = "";       // Schicht-Startzeitpunkt
     let endTimeIso = "";         // Schicht-Endzeitpunkt
-    
+
     const STILLSTAND_SCHWELLE_METER = 2.5;
     const STILLSTAND_ZEIT_MS = 45000;
 
     let implementWidths = {};
-    let productMap = {}; 
+    let productMap = {};
     let originalMasterDataXml = "";
 
     // Speicher für Feldgrenzen (PFD_ID -> Array von Polygonen [[lat, lon], ...])
@@ -312,8 +313,8 @@
         }).addTo(map);
 
         // Spur-Polyline initialisieren (In CLAAS-Grün)
-        mapPolyline = L.polyline([], {color: '#70b224', weight: 5, opacity: 0.85}).addTo(map); 
-        
+        mapPolyline = L.polyline([], {color: '#70b224', weight: 5, opacity: 0.85}).addTo(map);
+
         // --- Custom CLAAS-Traktor SVG Icon ---
         const claasTractorSvg = `
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="45" height="45">
@@ -347,11 +348,11 @@
     function onImplementChanged() {
         const select = document.getElementById("implement-select");
         if (!select || select.selectedIndex === -1) return;
-        
+
         const selectedId = select.value;
         const selectedText = select.options[select.selectedIndex].text;
         const selectedTextLower = selectedText.toLowerCase();
-        
+
         const categoryField = document.getElementById("task-category");
         if (selectedTextLower.includes("spritze") || selectedTextLower.includes("leeb")) {
             categoryField.value = "Pflanzenschutz";
@@ -364,7 +365,7 @@
         } else if (selectedTextLower.includes("grubber") || selectedTextLower.includes("egge") || selectedTextLower.includes("mulcher") || selectedTextLower.includes("fräse") || selectedTextLower.includes("catros") || selectedTextLower.includes("fortis") || selectedTextLower.includes("swifter")) {
             categoryField.value = "Bodenbearbeitung";
         } else {
-            categoryField.value = "Bodenbearbeitung"; 
+            categoryField.value = "Bodenbearbeitung";
         }
 
         if (implementWidths[selectedId]) {
@@ -393,11 +394,11 @@
     function onFieldChanged() {
         const select = document.getElementById("field-select");
         if (!select || select.selectedIndex === -1) return;
-        
+
         const selectedId = select.value;
         const selectedText = select.options[select.selectedIndex].text;
-        
-        if (watchId && selectedId) {
+
+        if (watchId !== null && selectedId) {
             const timestamp = new Date().toISOString();
             fieldLogs.push({ fieldId: selectedId, fieldName: selectedText, time: timestamp });
             alert(`Schlagwechsel dokumentiert: ${selectedText}`);
@@ -423,8 +424,8 @@
             leafletCoords.push(polyCoords);
 
             const mapPolygon = L.polygon(polyCoords, {
-                color: '#2980b9',       
-                fillColor: '#f1c40f',   
+                color: '#2980b9',
+                fillColor: '#f1c40f',
                 fillOpacity: 0.35,
                 weight: 3
             }).addTo(map);
@@ -441,25 +442,33 @@
         }
     }
 
-    // --- NEU: Mathematische Distanzberechnung (getDistance) wieder eingefügt ---
+    // Mathematische Distanzberechnung (Haversine)
     function getDistance(lat1, lon1, lat2, lon2) {
         const R = 6371000; // Erdradius in Metern
         const dLat = (lat2 - lat1) * Math.PI / 180;
         const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = 
+        const a =
             Math.sin(dLat/2) * Math.sin(dLat/2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
             Math.sin(dLon/2) * Math.sin(dLon/2);
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
         return R * c; // Distanz in Metern
     }
 
+    // FIX: fehlende Funktion – Sekunden als HH:MM:SS
+    function formatTime(totalSeconds) {
+        const h = Math.floor(totalSeconds / 3600);
+        const m = Math.floor((totalSeconds % 3600) / 60);
+        const s = totalSeconds % 60;
+        return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
+    }
+
     function parseAndPopulateXML(rawText, isFromCache = false) {
         try {
             rawText = rawText.trim();
-            
+
             // XML Säuberungs-Filter
-            if (rawText.charCodeAt(0) === 0xFEFF || rawText.charCodeAt(0) === 65279) {
+            if (rawText.charCodeAt(0) === 0xFEFF) {
                 rawText = rawText.substring(1);
             }
             rawText = rawText.replace(/<(\/)?([a-zA-Z0-9]+):/g, '<$1');
@@ -482,7 +491,7 @@
                     masterXmlBuffer += "  " + serializer.serializeToString(elements[i]) + "\n";
                 }
             });
-            originalMasterDataXml = masterXmlBuffer; 
+            originalMasterDataXml = masterXmlBuffer;
 
             // WKR
             const wkrElements = xmlDoc.getElementsByTagName("WKR");
@@ -500,8 +509,8 @@
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
             const fieldSelect = document.getElementById("field-select");
             fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
-            
-            fieldBoundaries = {}; 
+
+            fieldBoundaries = {};
 
             for(let i=0; i<pfdElements.length; i++) {
                 const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
@@ -512,13 +521,13 @@
 
                 const plnElements = pfdElements[i].getElementsByTagName("PLN");
                 if (plnElements.length > 0) {
-                    fieldBoundaries[id] = []; 
+                    fieldBoundaries[id] = [];
                     for (let j = 0; j < plnElements.length; j++) {
                         const pntElements = plnElements[j].getElementsByTagName("PNT");
                         let polygonPoints = [];
                         for (let k = 0; k < pntElements.length; k++) {
-                            const lat = parseFloat(pntElements[k].getAttribute("A")); 
-                            const lon = parseFloat(pntElements[k].getAttribute("B")); 
+                            const lat = parseFloat(pntElements[k].getAttribute("C"));
+                            const lon = parseFloat(pntElements[k].getAttribute("D"));
                             if (!isNaN(lat) && !isNaN(lon)) {
                                 polygonPoints.push({ lat, lon });
                             }
@@ -534,12 +543,12 @@
             const pdtElements = xmlDoc.getElementsByTagName("PDT");
             const productList = document.getElementById("product-list");
             if (productList) {
-                productList.innerHTML = ""; 
-                productMap = {}; 
+                productList.innerHTML = "";
+                productMap = {};
                 for(let i=0; i<pdtElements.length; i++) {
                     const name = pdtElements[i].getAttribute("B") || "Produkt " + (i+1);
                     const id = pdtElements[i].getAttribute("A") || "PDT" + (i+1);
-                    productMap[name] = id; 
+                    productMap[name] = id;
                     productList.innerHTML += '<option value="' + name + '"></option>';
                 }
             }
@@ -556,7 +565,7 @@
             for(let i=0; i<dvcElements.length; i++) {
                 const name = dvcElements[i].getAttribute("B") || "Maschine " + (i+1);
                 const id = dvcElements[i].getAttribute("A") || "DVC" + (i+1);
-                
+
                 tractorSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
                 implementSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
 
@@ -564,16 +573,16 @@
                 for(let j=0; j<dptElements.length; j++) {
                     const ddi = dptElements[j].getAttribute("A");
                     const value = parseInt(dptElements[j].getAttribute("B"));
-                    if (ddi === "0115" || ddi === "115") { 
+                    if (ddi === "0115" || ddi === "115") {
                         implementWidths[id] = (value / 1000).toFixed(2);
                     }
                 }
             }
-            
+
             if (!isFromCache) {
                 alert("TASKDATA.XML erfolgreich eingelesen und dauerhaft gespeichert!");
             }
-            
+
             selectTractorByName(getQueryParam("autoTractor"));
             return true;
         } catch (err) {
@@ -607,7 +616,7 @@
             const optionText = tractorSelect.options[i].text.toLowerCase();
             if (optionText.includes(tractorName.toLowerCase())) {
                 tractorSelect.selectedIndex = i;
-                onImplementChanged(); 
+                onImplementChanged();
                 console.log(`Automatische Traktor-Auswahl via Bluetooth: ${tractorSelect.options[i].text}`);
                 break;
             }
@@ -637,6 +646,10 @@
             alert("Bitte wähle zuerst den Start-Schlag aus!");
             return;
         }
+        if (!navigator.geolocation) {
+            alert("GPS/Standort wird von diesem Browser nicht unterstützt.");
+            return;
+        }
         const fieldId = fieldSelect.value;
 
         document.getElementById("start-btn").style.display = "none";
@@ -648,17 +661,20 @@
         routePoints = [];
         stateLogs = [{ state: "Arbeit", time: new Date().toISOString() }];
         fieldLogs = [{ fieldId: fieldId, fieldName: fieldSelect.options[fieldSelect.selectedIndex].text, time: new Date().toISOString() }];
-        
+
         secondsElapsed = 0;
         secondsActiveWork = 0;
         secondsPause = 0;
         secondsSetup = 0;
-        
+
         totalDistanceMeters = 0;
         calculatedAreaSqm = 0;
         lastPosition = null;
+        stillAnchor = null;
+        clearTimeout(stillstandTimer);
+        stillstandTimer = null;
 
-        startTimeIso = new Date().toISOString(); 
+        startTimeIso = new Date().toISOString();
 
         document.getElementById("stat-area").innerText = "0,000 ha";
         document.getElementById("stat-distance").innerText = "0 m";
@@ -667,8 +683,8 @@
         if (mapPolyline) mapPolyline.setLatLngs([]);
 
         timerInterval = setInterval(() => {
-            secondsElapsed++; 
-            
+            secondsElapsed++;
+
             const currentActivity = document.getElementById("stat-activity").innerText;
             if (currentActivity === "Arbeit") {
                 secondsActiveWork++;
@@ -700,21 +716,21 @@
                     const currentPos = [lat, lon];
                     mapMarker.setLatLng(currentPos);
                     mapPolyline.addLatLng(currentPos);
-                    map.setView(currentPos, 16); 
+                    map.setView(currentPos, 16);
                 }
 
+                // Distanz & Fläche
                 if (lastPosition) {
                     const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
                     if (dist > 1.5) {
                         totalDistanceMeters += dist;
                         document.getElementById("stat-distance").innerText = Math.round(totalDistanceMeters) + " m";
-                        
+
                         if (document.getElementById("stat-activity").innerText === "Arbeit") {
                             const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
-                            const newAreaSqm = dist * workingWidth;
-                            calculatedAreaSqm += newAreaSqm;
+                            calculatedAreaSqm += dist * workingWidth;
                             const areaHectares = calculatedAreaSqm / 10000;
-                            document.getElementById("stat-area").innerText = areaHectares.toFixed(3) + " ha";
+                            document.getElementById("stat-area").innerText = areaHectares.toFixed(3).replace('.', ',') + " ha";
                         }
                         lastPosition = { lat, lon };
                     }
@@ -722,23 +738,28 @@
                     lastPosition = { lat, lon };
                 }
 
-                // Stillstandsüberwachung
-                if (lastPosition) {
-                    const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
-                    if (dist < STILLSTAND_SCHWELLE_METER) {
-                        if (!stillstandTimer) {
-                            stillstandTimer = setTimeout(() => { triggerStateQuery(); }, STILLSTAND_ZEIT_MS);
-                        }
-                    } else {
-                        clearTimeout(stillstandTimer);
-                        stillstandTimer = null;
-                        if (document.getElementById("stat-activity").innerText !== "Arbeit") {
-                            logStateChange("Arbeit");
-                        }
+                // FIX: Stillstandsüberwachung mit eigenem Ankerpunkt
+                if (!stillAnchor) stillAnchor = { lat, lon };
+                const dAnchor = getDistance(stillAnchor.lat, stillAnchor.lon, lat, lon);
+                if (dAnchor < STILLSTAND_SCHWELLE_METER) {
+                    if (!stillstandTimer) {
+                        stillstandTimer = setTimeout(triggerStateQuery, STILLSTAND_ZEIT_MS);
+                    }
+                } else {
+                    stillAnchor = { lat, lon };
+                    clearTimeout(stillstandTimer);
+                    stillstandTimer = null;
+                    if (document.getElementById("stat-activity").innerText !== "Arbeit") {
+                        document.getElementById("state-modal").style.display = "none";
+                        logStateChange("Arbeit");
                     }
                 }
             },
-            (err) => console.log(err),
+            (err) => {
+                console.log(err);
+                document.getElementById("gps-status").innerHTML = "⚠️ GPS-Fehler: " + err.message;
+                document.getElementById("gps-status").style.backgroundColor = "#e67e22";
+            },
             { enableHighAccuracy: true, maximumAge: 0 }
         );
     }
@@ -760,7 +781,7 @@
     }
 
     // ZIP EXPORTER
-    function crc32(str) {
+    function crc32Bytes(bytes) {
         let table = [];
         for (let i = 0; i < 256; i++) {
             let c = i;
@@ -770,8 +791,8 @@
             table[i] = c;
         }
         let crc = 0 ^ (-1);
-        for (let i = 0; i < str.length; i++) {
-            crc = (crc >>> 8) ^ table[(crc ^ str.charCodeAt(i)) & 0xFF];
+        for (let i = 0; i < bytes.length; i++) {
+            crc = (crc >>> 8) ^ table[(crc ^ bytes[i]) & 0xFF];
         }
         return (crc ^ (-1)) >>> 0;
     }
@@ -780,29 +801,18 @@
         let offset = 0;
         let localHeaders = [];
         let centralDirHeaders = [];
-
-        function strToBytes(str) {
-            let buf = new Uint8Array(str.length);
-            for (let i = 0; i < str.length; i++) {
-                buf[i] = str.charCodeAt(i) & 0xFF;
-            }
-            return buf;
-        }
+        const encoder = new TextEncoder(); // FIX: UTF-8 statt abgeschnittener Zeichen (ä, ö, ü, ß)
 
         files.forEach(file => {
-            let nameBytes = strToBytes(file.name);
-            let contentBytes = strToBytes(file.content);
-            let crc = crc32(file.content);
+            let nameBytes = encoder.encode(file.name);
+            let contentBytes = encoder.encode(file.content);
+            let crc = crc32Bytes(contentBytes);
             let size = contentBytes.length;
 
             let lfHeader = new Uint8Array(30 + nameBytes.length);
             lfHeader[0] = 0x50; lfHeader[1] = 0x4B; lfHeader[2] = 0x03; lfHeader[3] = 0x04;
             lfHeader[4] = 10; lfHeader[5] = 0;
-            lfHeader[6] = 0; lfHeader[7] = 0;
-            lfHeader[8] = 0; lfHeader[9] = 0;
-            lfHeader[10] = 0; lfHeader[11] = 0;
-            lfHeader[12] = 0; lfHeader[13] = 0;
-            
+
             lfHeader[14] = crc & 0xFF; lfHeader[15] = (crc >>> 8) & 0xFF;
             lfHeader[16] = (crc >>> 16) & 0xFF; lfHeader[17] = (crc >>> 24) & 0xFF;
 
@@ -812,32 +822,26 @@
             lfHeader[24] = (size >>> 16) & 0xFF; lfHeader[25] = (size >>> 24) & 0xFF;
 
             lfHeader[26] = nameBytes.length & 0xFF; lfHeader[27] = (nameBytes.length >>> 8) & 0xFF;
-            lfHeader[28] = 0; lfHeader[29] = 0;
 
             lfHeader.set(nameBytes, 30);
 
-            localHeaders.push({ header: lfHeader, data: contentBytes, offset: offset });
+            localHeaders.push({ header: lfHeader, data: contentBytes, offset: offset, crc: crc, nameBytes: nameBytes });
             offset += lfHeader.length + contentBytes.length;
         });
 
         let centralDirOffset = offset;
         let centralDirSize = 0;
 
-        files.forEach((file, idx) => {
-            let nameBytes = strToBytes(file.name);
-            let loc = localHeaders[idx];
-            let crc = crc32(file.content);
+        localHeaders.forEach(loc => {
+            let nameBytes = loc.nameBytes;
+            let crc = loc.crc;
             let size = loc.data.length;
 
             let cdHeader = new Uint8Array(46 + nameBytes.length);
             cdHeader[0] = 0x50; cdHeader[1] = 0x4B; cdHeader[2] = 0x01; cdHeader[3] = 0x02;
             cdHeader[4] = 10; cdHeader[5] = 0;
             cdHeader[6] = 10; cdHeader[7] = 0;
-            cdHeader[8] = 0; cdHeader[9] = 0;
-            cdHeader[10] = 0; cdHeader[11] = 0;
-            cdHeader[12] = 0; cdHeader[13] = 0;
-            cdHeader[14] = 0; cdHeader[15] = 0;
-            
+
             cdHeader[16] = crc & 0xFF; cdHeader[17] = (crc >>> 8) & 0xFF;
             cdHeader[18] = (crc >>> 16) & 0xFF; cdHeader[19] = (crc >>> 24) & 0xFF;
 
@@ -847,12 +851,7 @@
             cdHeader[26] = (size >>> 16) & 0xFF; cdHeader[27] = (size >>> 24) & 0xFF;
 
             cdHeader[28] = nameBytes.length & 0xFF; cdHeader[29] = (nameBytes.length >>> 8) & 0xFF;
-            cdHeader[30] = 0; cdHeader[31] = 0;
-            cdHeader[32] = 0; cdHeader[33] = 0;
-            cdHeader[34] = 0; cdHeader[35] = 0;
-            cdHeader[36] = 0; cdHeader[37] = 0;
-            cdHeader[38] = 0; cdHeader[39] = 0; cdHeader[40] = 0; cdHeader[41] = 0;
-            
+
             cdHeader[42] = loc.offset & 0xFF; cdHeader[43] = (loc.offset >>> 8) & 0xFF;
             cdHeader[44] = (loc.offset >>> 16) & 0xFF; cdHeader[45] = (loc.offset >>> 24) & 0xFF;
 
@@ -863,18 +862,14 @@
 
         let eocd = new Uint8Array(22);
         eocd[0] = 0x50; eocd[1] = 0x4B; eocd[2] = 0x05; eocd[3] = 0x06;
-        eocd[4] = 0; eocd[5] = 0;
-        eocd[6] = 0; eocd[7] = 0;
         eocd[8] = files.length & 0xFF; eocd[9] = (files.length >>> 8) & 0xFF;
         eocd[10] = files.length & 0xFF; eocd[11] = (files.length >>> 8) & 0xFF;
-        
+
         eocd[12] = centralDirSize & 0xFF; eocd[13] = (centralDirSize >>> 8) & 0xFF;
         eocd[14] = (centralDirSize >>> 16) & 0xFF; eocd[15] = (centralDirSize >>> 24) & 0xFF;
 
         eocd[16] = centralDirOffset & 0xFF; eocd[17] = (centralDirOffset >>> 8) & 0xFF;
         eocd[18] = (centralDirOffset >>> 16) & 0xFF; eocd[19] = (centralDirOffset >>> 24) & 0xFF;
-
-        eocd[20] = 0; eocd[21] = 0;
 
         let totalSize = centralDirOffset + centralDirSize + eocd.length;
         let zipData = new Uint8Array(totalSize);
@@ -898,15 +893,19 @@
 
     async function stopTask() {
         clearInterval(timerInterval);
-        navigator.geolocation.clearWatch(watchId);
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
         clearTimeout(stillstandTimer);
+        stillstandTimer = null;
+        document.getElementById("state-modal").style.display = "none";
 
-        endTimeIso = new Date().toISOString(); 
+        endTimeIso = new Date().toISOString();
 
         document.getElementById("start-btn").style.display = "block";
         document.getElementById("stop-btn").style.display = "none";
         document.getElementById("gps-status").innerHTML = "Inaktiv";
         document.getElementById("gps-status").style.backgroundColor = "#ecf0f1";
+        document.getElementById("stat-activity").innerText = "Bereit";
 
         const driverSelect = document.getElementById("driver-select");
         const driverId = driverSelect.value || "WKR1";
@@ -919,7 +918,7 @@
         const implementSelect = document.getElementById("implement-select");
         const implementId = implementSelect.value || "DVC2";
         const implementName = implementSelect.options[implementSelect.selectedIndex].text;
-        
+
         const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
         const productName = document.getElementById("product-name").value || "Keines";
         const productRate = document.getElementById("product-rate").value || "0";
@@ -938,7 +937,7 @@
 
         let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
         taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
-        
+
         if (originalMasterDataXml !== "") {
             taskDataXml += originalMasterDataXml;
         } else {
@@ -953,7 +952,7 @@
         visitedFields.forEach((fId, idx) => {
             const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
             const taskDesignator = "Task_Schlag_" + fId;
-            
+
             taskDataXml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="COPY_' + taskDesignator + '" D="FRM10" E="' + fId + '" G="3">\n';
             taskDataXml += '    <DAN A="' + tractorId + '" />\n';
             taskDataXml += '    <DAN A="' + implementId + '" />\n';
@@ -993,7 +992,7 @@
         visitedFields.forEach((fId, idx) => {
             const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
             const fieldPoints = routePoints.filter(p => p.fieldId === fId);
-            
+
             if (fieldPoints.length > 0) {
                 let tlgXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
                 tlgXml += '<TLG A="' + tlgFilename + '" B="1" C="0" D="1">\n';
@@ -1001,7 +1000,7 @@
                     tlgXml += '  <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + p.alt + '" D="' + p.time + '" />\n';
                 });
                 tlgXml += '</TLG>\n';
-                
+
                 filesToZip.push({
                     name: tlgFilename + ".XML",
                     content: tlgXml
@@ -1016,7 +1015,7 @@
         // NATIVES iOS TEILEN mit Zeitprotokoll
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
             try {
-                const reportText = 
+                const reportText =
                     `Hallo Büro-Team,\n\nhier ist mein neuer Einsatz-Report vom ${new Date(startTimeIso).toLocaleDateString()}:\n\n` +
                     `----------------------------------------\n` +
                     `⏱️ ZEIT-PROTOKOLL:\n` +
@@ -1040,11 +1039,11 @@
                     title: 'Agri-Tracker Export Pro',
                     text: reportText
                 });
-                
+
                 console.log("Erfolgreich nativ geteilt!");
             } catch (err) {
                 console.error("Natives Teilen fehlgeschlagen, nutze Fallback:", err);
-                triggerStandardDownload(zipBinary);
+                if (err.name !== "AbortError") triggerStandardDownload(zipBinary);
             }
         } else {
             triggerStandardDownload(zipBinary);
@@ -1060,8 +1059,8 @@
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
         alert(`Einsatz beendet!\nBearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${formatTime(secondsElapsed)}\n- Arbeit (Netto): ${formatTime(secondsActiveWork)}`);
     }
