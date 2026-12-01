@@ -212,14 +212,7 @@
         </div>
     </div>
 
-    <!-- E-Mail-Empfänger (Büro) -->
-    <div class="width-highlight" style="background-color: #f3f0ff; border-color: #845ef7;">
-        <h3 style="margin-top:0; font-size:14px; color:#7048e8;">📧 Empfänger Büro</h3>
-        <div class="form-group" style="margin-bottom: 0;">
-            <label for="office-email">Büro E-Mail-Adresse:</label>
-            <input type="email" id="office-email" placeholder="z.B. buero@betrieb.de" value="">
-        </div>
-    </div>
+    <!-- lila Büro-Mailbox ausgeblendet, da wir jetzt nativ teilen -->
 
     <!-- 3. Tracking-Steuerung -->
     <h2>3. Dokumentation & GPS</h2>
@@ -233,7 +226,7 @@
     </div>
     
     <button id="start-btn" class="btn-success" onclick="startTask()">Arbeit starten</button>
-    <button id="stop-btn" class="btn-danger" onclick="stopTask()" style="display:none;">Arbeit beenden & ISOXML exportieren</button>
+    <button id="stop-btn" class="btn-danger" onclick="stopTask()" style="display:none;">Arbeit beenden & exportieren</button>
 
     <!-- 🗺️ Interaktive Live-Karte -->
     <h2>🗺️ Live-Spuraufzeichnung</h2>
@@ -272,10 +265,14 @@
     let productMap = {}; 
     let originalMasterDataXml = "";
 
+    // Speicher für Feldgrenzen (PFD_ID -> Array von Polygonen [[lat, lon], ...])
+    let fieldBoundaries = {};
+
     // Live-Karten Variablen
     let map = null;
     let mapMarker = null;
     let mapPolyline = null;
+    let activeMapPolygons = []; // Array zum Halten der aktuell gezeichneten Feldgrenzen
 
     // Beim Laden der App prüfen, ob bereits Stammdaten im Cache liegen & Karte initialisieren
     window.onload = function() {
@@ -285,12 +282,6 @@
         if (cachedXml) {
             console.log("Stammdaten aus dem lokalen Cache geladen.");
             parseAndPopulateXML(cachedXml, true);
-        }
-
-        // Büro-Mail aus Cache laden
-        const cachedMail = localStorage.getItem("savedOfficeEmail");
-        if (cachedMail) {
-            document.getElementById("office-email").value = cachedMail;
         }
     };
 
@@ -382,6 +373,7 @@
         }
     }
 
+    // Schlagwechsel während der Aufzeichnung dokumentieren & GRENZEN ZEICHNEN
     function onFieldChanged() {
         const select = document.getElementById("field-select");
         if (!select || select.selectedIndex === -1) return;
@@ -393,6 +385,50 @@
             const timestamp = new Date().toISOString();
             fieldLogs.push({ fieldId: selectedId, fieldName: selectedText, time: timestamp });
             alert(`Schlagwechsel dokumentiert: ${selectedText}`);
+        }
+
+        // --- NEU: Feldgrenzen auf der Karte einzeichnen ---
+        drawFieldBoundary(selectedId);
+    }
+
+    // Zeichnet die geladene Feldgrenze (Polygon) auf die Karte
+    function drawFieldBoundary(fieldId) {
+        // Zuerst alte Polygone entfernen
+        activeMapPolygons.forEach(p => map.removeLayer(p));
+        activeMapPolygons = [];
+
+        if (!fieldId || !fieldBoundaries[fieldId] || fieldBoundaries[fieldId].length === 0) {
+            console.log("Keine Grenzdaten für diesen Schlag vorhanden.");
+            return;
+        }
+
+        console.log(`Zeichne Feldgrenze für Schlag ${fieldId} mit ${fieldBoundaries[fieldId].length} Polygonen.`);
+
+        const boundaries = fieldBoundaries[fieldId];
+        let leafletCoords = [];
+
+        boundaries.forEach(polygon => {
+            const polyCoords = polygon.map(pt => [pt.lat, pt.lon]);
+            leafletCoords.push(polyCoords);
+
+            // Gelbe Ausfüllung mit blauem Rand für perfekte Lesbarkeit
+            const mapPolygon = L.polygon(polyCoords, {
+                color: '#2980b9',       // Randfarbe
+                fillColor: '#f1c40f',   // Füllfarbe (Gelb)
+                fillOpacity: 0.35,
+                weight: 3
+            }).addTo(map);
+
+            activeMapPolygons.push(mapPolygon);
+        });
+
+        // Automatisch die Karte auf das ausgewählte Feld zentrieren (Fit Bounds)
+        if (leafletCoords.length > 0 && map) {
+            const tempBounds = L.polygon(leafletCoords[0]).getBounds();
+            for (let i = 1; i < leafletCoords.length; i++) {
+                tempBounds.extend(L.polygon(leafletCoords[i]).getBounds());
+            }
+            map.fitBounds(tempBounds);
         }
     }
 
@@ -430,19 +466,44 @@
                 driverSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
             }
 
-            // PFD (Schläge)
+            // PFD (Schläge) & NEU: Feldgrenzen einlesen
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
             const fieldSelect = document.getElementById("field-select");
             fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
+            
+            fieldBoundaries = {}; // Zurücksetzen
+
             for(let i=0; i<pfdElements.length; i++) {
                 const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
                 const code = pfdElements[i].getAttribute("B") || "";
                 const id = pfdElements[i].getAttribute("A") || "PFD" + (i+1);
                 const displayName = code ? name + " [" + code + "]" : name;
                 fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
+
+                // --- NEU: Prüfen, ob dieser Schlag Grenzen (<PLN>) enthält ---
+                const plnElements = pfdElements[i].getElementsByTagName("PLN");
+                if (plnElements.length > 0) {
+                    fieldBoundaries[id] = []; // Array für Polygone dieses Schlages
+
+                    for (let j = 0; j < plnElements.length; j++) {
+                        const pntElements = plnElements[j].getElementsByTagName("PNT");
+                        let polygonPoints = [];
+
+                        for (let k = 0; k < pntElements.length; k++) {
+                            const lat = parseFloat(pntElements[k].getAttribute("A")); // A = Breitengrad (Latitude)
+                            const lon = parseFloat(pntElements[k].getAttribute("B")); // B = Längengrad (Longitude)
+                            if (!isNaN(lat) && !isNaN(lon)) {
+                                polygonPoints.push({ lat, lon });
+                            }
+                        }
+                        if (polygonPoints.length > 0) {
+                            fieldBoundaries[id].push(polygonPoints);
+                        }
+                    }
+                }
             }
 
-            // PDT (Produkte) einlesen
+            // PDT
             const pdtElements = xmlDoc.getElementsByTagName("PDT");
             const productList = document.getElementById("product-list");
             if (productList) {
@@ -600,7 +661,7 @@
                     map.setView(currentPos, 16); 
                 }
 
-                // --- FEHLERBEHEBUNG: Smart-GPS-Messer für unregelmäßige Updates ---
+                // --- SMART-GPS-Messer für iPhone-Tracking (Geh-Ungenauigkeiten fangen) ---
                 if (lastPosition) {
                     const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
                     if (dist > 1.5) {
@@ -614,14 +675,14 @@
                             document.getElementById("stat-area").innerText = areaHectares.toFixed(3) + " ha";
                         }
                         
-                        // Letzten Messpunkt NUR updaten, wenn Bewegung verbucht wurde!
+                        // Letzten Messpunkt NUR updaten, wenn eine Bewegung verbucht wurde!
                         lastPosition = { lat, lon };
                     }
                 } else {
                     lastPosition = { lat, lon };
                 }
 
-                // Stillstandsüberwachung (unabhängig vom GPS-Messer)
+                // Stillstandsüberwachung
                 if (lastPosition) {
                     const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
                     if (dist < STILLSTAND_SCHWELLE_METER) {
@@ -658,7 +719,7 @@
         stillstandTimer = null;
     }
 
-    // --- ZIP EXPORTER IMPLEMENTATION ---
+    // ZIP EXPORTER IMPLEMENTATION
     function crc32(str) {
         let table = [];
         for (let i = 0; i < 256; i++) {
@@ -795,8 +856,8 @@
         return zipData;
     }
 
-    // Beenden der Arbeit & Standard-ISOXML-Export
-    function stopTask() {
+    // Beenden der Arbeit & nativer, iOS-kompatibler ZIP-Teilen-Export
+    async function stopTask() {
         clearInterval(timerInterval);
         navigator.geolocation.clearWatch(watchId);
         clearTimeout(stillstandTimer);
@@ -823,12 +884,6 @@
         const productRate = document.getElementById("product-rate").value || "0";
         const productUnit = document.getElementById("product-unit").value;
 
-        // Büro E-Mail-Adresse speichern
-        const officeEmail = document.getElementById("office-email").value;
-        if (officeEmail) {
-            localStorage.setItem("savedOfficeEmail", officeEmail);
-        }
-
         let pdtId = "PDT1";
         if (productName !== "Keines") {
             pdtId = productMap[productName] || "PDT200";
@@ -840,7 +895,7 @@
             if (currentField) visitedFields.push(currentField);
         }
 
-        // 1. GENERIERE STANDARD-INDEX-DATEI: TASKDATA.XML (Keine PTG-Knoten!)
+        // 1. GENERIERE INDEX-DATEI: TASKDATA.XML (Ohne PTGs!)
         let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
         taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
         
@@ -883,7 +938,6 @@
 
             const fieldPoints = routePoints.filter(p => p.fieldId === fId);
             if (fieldPoints.length > 0) {
-                // Nur die Standard-TLG-Referenz (Auspuffen der PTGs in die externe Datei)
                 taskDataXml += '    <TLG A="' + tlgFilename + '" B="1" C="0" D="1" />\n';
             }
 
@@ -892,7 +946,7 @@
 
         taskDataXml += '</ISO11783_TaskData>\n';
 
-        // 2. GENERIERE DIE SEPARATEN TLGxxxxx.XML DATEIEN
+        // 2. GENERIERE SEPARATE TLGxxxxx.XML DATEIEN
         let filesToZip = [
             { name: "TASKDATA.XML", content: taskDataXml }
         ];
@@ -916,12 +970,43 @@
             }
         });
 
-        // 3. PACKE DIE DATEIEN IN EIN STANDARD-ZIP-ARCHIV
+        // 3. PACKE DATEIEN IN EIN STANDARD-ZIP-ARCHIV
         const zipBinary = createZip(filesToZip);
+        const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
+        const zipFile = new File([zipBinary], "TASKDATA.ZIP", { type: "application/zip" });
+
+        // NATIVES iOS TEILEN
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
+            try {
+                const reportText = 
+                    `Hallo Büro-Team,\n\nhier ist mein neuer Einsatz-Report:\n\n` +
+                    `- Fahrer: ${driverName}\n` +
+                    `- Traktor: ${tractorName}\n` +
+                    `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m Arbeitsbreite)\n` +
+                    `- Bearbeitete Fläche: ${areaHectares} ha\n` +
+                    `- Dokumentiertes Mittel: ${productName} (${productRate} ${productUnit})\n` +
+                    `- Gesamtdauer: ${document.getElementById("stat-duration").innerText}\n\n` +
+                    `Die standardkonforme "TASKDATA.ZIP"-Datei ist direkt an diese Nachricht angehängt!`;
+
+                await navigator.share({
+                    files: [zipFile],
+                    title: 'Agri-Tracker Export',
+                    text: reportText
+                });
+                
+                console.log("Erfolgreich nativ geteilt!");
+            } catch (err) {
+                console.error("Natives Teilen fehlgeschlagen, nutze Fallback:", err);
+                triggerStandardDownload(zipBinary);
+            }
+        } else {
+            triggerStandardDownload(zipBinary);
+        }
+    }
+
+    function triggerStandardDownload(zipBinary) {
         const blob = new Blob([zipBinary], { type: "application/zip" });
         const url = URL.createObjectURL(blob);
-        
-        // Automatischer Dateidownload
         const a = document.createElement("a");
         a.href = url;
         a.download = "TASKDATA.ZIP";
@@ -931,26 +1016,7 @@
         URL.revokeObjectURL(url);
         
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
-
-        // --- NEU: E-Mail-Integration (Automatisches Öffnen der E-Mail-App) ---
-        if (officeEmail) {
-            const subject = encodeURIComponent(`🚜 Agri-Tracker Einsatz-Report vom ${new Date().toLocaleDateString()}`);
-            const body = encodeURIComponent(
-                `Hallo Büro-Team,\n\nhier ist mein Einsatz-Report vom ${new Date().toLocaleDateString()}:\n\n` +
-                `- Fahrer: ${driverName}\n` +
-                `- Traktor: ${tractorName}\n` +
-                `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m Arbeitsbreite)\n` +
-                `- Bearbeitete Fläche: ${areaHectares} ha\n` +
-                `- Dokumentiertes Mittel: ${productName} (${productRate} ${productUnit})\n` +
-                `- Gesamtdauer: ${document.getElementById("stat-duration").innerText}\n\n` +
-                `HINWEIS: Bitte hänge die heruntergeladene "TASKDATA.ZIP"-Datei aus deinem Download-Ordner kurz an diese E-Mail an, bevor du sie absendest.\n\nViele Grüße\n${driverName}`
-            );
-            
-            // Öffnet die E-Mail-App
-            window.location.href = `mailto:${officeEmail}?subject=${subject}&body=${body}`;
-        }
-        
-        alert("Einsatz beendet!\nGesamtfläche: " + areaHectares + " ha\nTASKDATA.ZIP wurde erfolgreich generiert und heruntergeladen!\n\nWenn eine Büro-E-Mail eingetragen ist, öffnet sich jetzt deine E-Mail-App.");
+        alert("Einsatz beendet!\nBearbeitete Fläche: " + areaHectares + " ha\n\nDie 'TASKDATA.ZIP' wurde heruntergeladen.");
     }
 </script>
 </body>
