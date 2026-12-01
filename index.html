@@ -140,7 +140,7 @@
         <input type="file" id="xml-file" accept=".xml" onchange="loadTaskData(event)">
     </div>
 
-    <!-- 2. Arbeits-Konfiguration -->
+    <!-- 2. Einsatz-Konfiguration -->
     <h2>2. Einsatz-Konfiguration</h2>
     <div class="form-group">
         <label for="driver-select">Fahrer (WKR):</label>
@@ -218,7 +218,13 @@
     <h2>3. Dokumentation & GPS</h2>
     <div class="status-box" id="gps-status">Inaktiv</div>
     <div class="stats">
-        <div>Dauer: <span id="stat-duration">00:00:00</span></div>
+        <div style="grid-column: span 2; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 4px;">⏱️ ZEITPROTOKOLL:</div>
+        <div>Gesamtzeit: <span id="stat-duration" style="font-weight: bold; color: #2c3e50;">00:00:00</span></div>
+        <div>Reine Arbeit: <span id="stat-work-time" style="font-weight: bold; color: #27ae60;">00:00:00</span></div>
+        <div>Pause: <span id="stat-pause-time" style="font-weight: bold; color: #e67e22;">00:00:00</span></div>
+        <div>Rüst/Wartezeit: <span id="stat-setup-time" style="font-weight: bold; color: #9b59b6;">00:00:00</span></div>
+        
+        <div style="grid-column: span 2; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 4px; margin-top: 5px;">📊 LEISTUNGSDATEN:</div>
         <div>Fläche: <span id="stat-area" style="font-weight: bold; color: #27ae60;">0,000 ha</span></div>
         <div>Distanz: <span id="stat-distance">0 m</span></div>
         <div>GPS-Punkte: <span id="stat-points">0</span></div>
@@ -229,7 +235,7 @@
     <button id="stop-btn" class="btn-danger" onclick="stopTask()" style="display:none;">Arbeit beenden & exportieren</button>
 
     <!-- 🗺️ Interaktive Live-Karte -->
-    <h2>🗺️ Live-Spuraufzeichnung</h2>
+    <h2>🗺️ Live-Spuraufzeichnung & Schlag</h2>
     <div id="map"></div>
 </div>
 
@@ -249,7 +255,12 @@
     // Globale Tracking-Variablen (Keine Duplikate!)
     let watchId = null;
     let timerInterval = null;
-    let secondsElapsed = 0;
+    
+    let secondsElapsed = 0;      // Bruttozeit (Sekunden)
+    let secondsActiveWork = 0;   // Netto-Arbeitszeit (Fahrtzeit ohne Pause/Rüstzeit)
+    let secondsPause = 0;        // Pausenzeit
+    let secondsSetup = 0;        // Rüst-/Wartezeit
+    
     let routePoints = [];
     let stateLogs = [];
     let fieldLogs = []; 
@@ -258,6 +269,9 @@
     let lastPosition = null;
     let stillstandTimer = null;
     
+    let startTimeIso = "";       // Schicht-Startzeitpunkt
+    let endTimeIso = "";         // Schicht-Endzeitpunkt
+    
     const STILLSTAND_SCHWELLE_METER = 2.5;
     const STILLSTAND_ZEIT_MS = 45000;
 
@@ -265,14 +279,14 @@
     let productMap = {}; 
     let originalMasterDataXml = "";
 
-    // Speicher für Feldgrenzen (PFD_ID -> Array von Polygonen [[lat, lon], ...])
+    // Speicher für Feldgrenzen
     let fieldBoundaries = {};
 
     // Live-Karten Variablen
     let map = null;
     let mapMarker = null;
     let mapPolyline = null;
-    let activeMapPolygons = []; // Array zum Halten der aktuell gezeichneten Feldgrenzen
+    let activeMapPolygons = []; 
 
     // Beim Laden der App prüfen, ob bereits Stammdaten im Cache liegen & Karte initialisieren
     window.onload = function() {
@@ -373,7 +387,6 @@
         }
     }
 
-    // Schlagwechsel während der Aufzeichnung dokumentieren & GRENZEN ZEICHNEN
     function onFieldChanged() {
         const select = document.getElementById("field-select");
         if (!select || select.selectedIndex === -1) return;
@@ -387,13 +400,10 @@
             alert(`Schlagwechsel dokumentiert: ${selectedText}`);
         }
 
-        // --- NEU: Feldgrenzen auf der Karte einzeichnen ---
         drawFieldBoundary(selectedId);
     }
 
-    // Zeichnet die geladene Feldgrenze (Polygon) auf die Karte
     function drawFieldBoundary(fieldId) {
-        // Zuerst alte Polygone entfernen
         activeMapPolygons.forEach(p => map.removeLayer(p));
         activeMapPolygons = [];
 
@@ -402,8 +412,6 @@
             return;
         }
 
-        console.log(`Zeichne Feldgrenze für Schlag ${fieldId} mit ${fieldBoundaries[fieldId].length} Polygonen.`);
-
         const boundaries = fieldBoundaries[fieldId];
         let leafletCoords = [];
 
@@ -411,10 +419,9 @@
             const polyCoords = polygon.map(pt => [pt.lat, pt.lon]);
             leafletCoords.push(polyCoords);
 
-            // Gelbe Ausfüllung mit blauem Rand für perfekte Lesbarkeit
             const mapPolygon = L.polygon(polyCoords, {
-                color: '#2980b9',       // Randfarbe
-                fillColor: '#f1c40f',   // Füllfarbe (Gelb)
+                color: '#2980b9',       
+                fillColor: '#f1c40f',   
                 fillOpacity: 0.35,
                 weight: 3
             }).addTo(map);
@@ -422,7 +429,6 @@
             activeMapPolygons.push(mapPolygon);
         });
 
-        // Automatisch die Karte auf das ausgewählte Feld zentrieren (Fit Bounds)
         if (leafletCoords.length > 0 && map) {
             const tempBounds = L.polygon(leafletCoords[0]).getBounds();
             for (let i = 1; i < leafletCoords.length; i++) {
@@ -466,12 +472,12 @@
                 driverSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
             }
 
-            // PFD (Schläge) & NEU: Feldgrenzen einlesen
+            // PFD (Schläge)
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
             const fieldSelect = document.getElementById("field-select");
             fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
             
-            fieldBoundaries = {}; // Zurücksetzen
+            fieldBoundaries = {}; 
 
             for(let i=0; i<pfdElements.length; i++) {
                 const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
@@ -480,18 +486,15 @@
                 const displayName = code ? name + " [" + code + "]" : name;
                 fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
 
-                // --- NEU: Prüfen, ob dieser Schlag Grenzen (<PLN>) enthält ---
                 const plnElements = pfdElements[i].getElementsByTagName("PLN");
                 if (plnElements.length > 0) {
-                    fieldBoundaries[id] = []; // Array für Polygone dieses Schlages
-
+                    fieldBoundaries[id] = []; 
                     for (let j = 0; j < plnElements.length; j++) {
                         const pntElements = plnElements[j].getElementsByTagName("PNT");
                         let polygonPoints = [];
-
                         for (let k = 0; k < pntElements.length; k++) {
-                            const lat = parseFloat(pntElements[k].getAttribute("A")); // A = Breitengrad (Latitude)
-                            const lon = parseFloat(pntElements[k].getAttribute("B")); // B = Längengrad (Longitude)
+                            const lat = parseFloat(pntElements[k].getAttribute("A")); 
+                            const lon = parseFloat(pntElements[k].getAttribute("B")); 
                             if (!isNaN(lat) && !isNaN(lon)) {
                                 polygonPoints.push({ lat, lon });
                             }
@@ -504,520 +507,4 @@
             }
 
             // PDT
-            const pdtElements = xmlDoc.getElementsByTagName("PDT");
-            const productList = document.getElementById("product-list");
-            if (productList) {
-                productList.innerHTML = ""; 
-                productMap = {}; 
-                for(let i=0; i<pdtElements.length; i++) {
-                    const name = pdtElements[i].getAttribute("B") || "Produkt " + (i+1);
-                    const id = pdtElements[i].getAttribute("A") || "PDT" + (i+1);
-                    productMap[name] = id; 
-                    productList.innerHTML += '<option value="' + name + '"></option>';
-                }
-            }
-
-            // DVC
-            const dvcElements = xmlDoc.getElementsByTagName("DVC");
-            const tractorSelect = document.getElementById("tractor-select");
-            const implementSelect = document.getElementById("implement-select");
-            tractorSelect.innerHTML = '<option value="">-- Traktor wählen --</option>';
-            implementSelect.innerHTML = '<option value="">-- Anbaugerät wählen --</option>';
-
-            implementWidths = {};
-
-            for(let i=0; i<dvcElements.length; i++) {
-                const name = dvcElements[i].getAttribute("B") || "Maschine " + (i+1);
-                const id = dvcElements[i].getAttribute("A") || "DVC" + (i+1);
-                
-                tractorSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
-                implementSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
-
-                const dptElements = dvcElements[i].getElementsByTagName("DPT");
-                for(let j=0; j<dptElements.length; j++) {
-                    const ddi = dptElements[j].getAttribute("A");
-                    const value = parseInt(dptElements[j].getAttribute("B"));
-                    if (ddi === "0115" || ddi === "115") { 
-                        implementWidths[id] = (value / 1000).toFixed(2);
-                    }
-                }
-            }
-            
-            if (!isFromCache) {
-                alert("TASKDATA.XML erfolgreich eingelesen und dauerhaft gespeichert!");
-            }
-            
-            selectTractorByName(getQueryParam("autoTractor"));
-            return true;
-        } catch (err) {
-            alert("Fehler beim Verarbeiten der XML-Datei: " + err.message);
-            console.error(err);
-            return false;
-        }
-    }
-
-    function loadTaskData(event) {
-        const file = event.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const rawText = e.target.result;
-            const success = parseAndPopulateXML(rawText, false);
-            if (success) {
-                localStorage.setItem("savedTaskData", rawText);
-            }
-        };
-        reader.readAsText(file);
-    }
-
-    function selectTractorByName(tractorName) {
-        if (!tractorName) return;
-
-        const tractorSelect = document.getElementById("tractor-select");
-        if (!tractorSelect) return;
-        for (let i = 0; i < tractorSelect.options.length; i++) {
-            const optionText = tractorSelect.options[i].text.toLowerCase();
-            if (optionText.includes(tractorName.toLowerCase())) {
-                tractorSelect.selectedIndex = i;
-                onImplementChanged(); 
-                console.log(`Automatische Traktor-Auswahl via Bluetooth: ${tractorSelect.options[i].text}`);
-                break;
-            }
-        }
-    }
-
-    async function connectBluetooth() {
-        if (!navigator.bluetooth) {
-            alert("Web-Bluetooth wird von diesem Browser/Gerät nicht direkt unterstützt. Bitte nutzen Sie die Apple Kurzbefehle-Methode, um das Bluetooth Ihres Traktors mit der App zu verbinden!");
-            return;
-        }
-
-        try {
-            const device = await navigator.bluetooth.requestDevice({
-                acceptAllDevices: true
-            });
-            alert("Erfolgreich gekoppelt mit: " + device.name);
-            selectTractorByName(device.name);
-        } catch (err) {
-            alert("Bluetooth-Suche abgebrochen oder fehlgeschlagen: " + err.message);
-        }
-    }
-
-    function startTask() {
-        const fieldSelect = document.getElementById("field-select");
-        if (!fieldSelect || fieldSelect.value === "") {
-            alert("Bitte wähle zuerst den Start-Schlag aus!");
-            return;
-        }
-        const fieldId = fieldSelect.value;
-
-        document.getElementById("start-btn").style.display = "none";
-        document.getElementById("stop-btn").style.display = "block";
-        document.getElementById("gps-status").innerHTML = "🛰️ Aufzeichnung läuft...";
-        document.getElementById("gps-status").style.backgroundColor = "#27ae60";
-        document.getElementById("stat-activity").innerText = "Arbeit";
-
-        routePoints = [];
-        stateLogs = [{ state: "Arbeit", time: new Date().toISOString() }];
-        fieldLogs = [{ fieldId: fieldId, fieldName: fieldSelect.options[fieldSelect.selectedIndex].text, time: new Date().toISOString() }];
-        
-        secondsElapsed = 0;
-        totalDistanceMeters = 0;
-        calculatedAreaSqm = 0;
-        lastPosition = null;
-
-        document.getElementById("stat-area").innerText = "0,000 ha";
-        document.getElementById("stat-distance").innerText = "0 m";
-
-        const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
-
-        if (mapPolyline) mapPolyline.setLatLngs([]);
-
-        timerInterval = setInterval(() => {
-            secondsElapsed++;
-            const hrs = String(Math.floor(secondsElapsed / 3600)).padStart(2, '0');
-            const mins = String(Math.floor((secondsElapsed % 3600) / 60)).padStart(2, '0');
-            const secs = String(secondsElapsed % 60).padStart(2, '0');
-            document.getElementById("stat-duration").innerText = hrs + ":" + mins + ":" + secs;
-        }, 1000);
-
-        watchId = navigator.geolocation.watchPosition(
-            (pos) => {
-                const lat = pos.coords.latitude;
-                const lon = pos.coords.longitude;
-                const alt = pos.coords.altitude || 0;
-                const time = new Date().toISOString();
-
-                const currentFieldSelect = document.getElementById("field-select");
-                const currentField = currentFieldSelect ? currentFieldSelect.value : "";
-                routePoints.push({ lat, lon, alt, time, fieldId: currentField });
-                document.getElementById("stat-points").innerText = routePoints.length;
-
-                if (map && mapMarker && mapPolyline) {
-                    const currentPos = [lat, lon];
-                    mapMarker.setLatLng(currentPos);
-                    mapPolyline.addLatLng(currentPos);
-                    map.setView(currentPos, 16); 
-                }
-
-                // --- SMART-GPS-Messer für iPhone-Tracking (Geh-Ungenauigkeiten fangen) ---
-                if (lastPosition) {
-                    const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
-                    if (dist > 1.5) {
-                        totalDistanceMeters += dist;
-                        document.getElementById("stat-distance").innerText = Math.round(totalDistanceMeters) + " m";
-                        
-                        if (document.getElementById("stat-activity").innerText === "Arbeit") {
-                            const newAreaSqm = dist * workingWidth;
-                            calculatedAreaSqm += newAreaSqm;
-                            const areaHectares = calculatedAreaSqm / 10000;
-                            document.getElementById("stat-area").innerText = areaHectares.toFixed(3) + " ha";
-                        }
-                        
-                        // Letzten Messpunkt NUR updaten, wenn eine Bewegung verbucht wurde!
-                        lastPosition = { lat, lon };
-                    }
-                } else {
-                    lastPosition = { lat, lon };
-                }
-
-                // Stillstandsüberwachung
-                if (lastPosition) {
-                    const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
-                    if (dist < STILLSTAND_SCHWELLE_METER) {
-                        if (!stillstandTimer) {
-                            stillstandTimer = setTimeout(() => { triggerStateQuery(); }, STILLSTAND_ZEIT_MS);
-                        }
-                    } else {
-                        clearTimeout(stillstandTimer);
-                        stillstandTimer = null;
-                        if (document.getElementById("stat-activity").innerText !== "Arbeit") {
-                            logStateChange("Arbeit");
-                        }
-                    }
-                }
-            },
-            (err) => console.log(err),
-            { enableHighAccuracy: true, maximumAge: 0 }
-        );
-    }
-
-    function triggerStateQuery() {
-        document.getElementById("state-modal").style.display = "flex";
-    }
-
-    function setManualState(selectedState) {
-        document.getElementById("state-modal").style.display = "none";
-        logStateChange(selectedState);
-    }
-
-    function logStateChange(newState) {
-        document.getElementById("stat-activity").innerText = newState;
-        stateLogs.push({ state: newState, time: new Date().toISOString() });
-        clearTimeout(stillstandTimer);
-        stillstandTimer = null;
-    }
-
-    // ZIP EXPORTER IMPLEMENTATION
-    function crc32(str) {
-        let table = [];
-        for (let i = 0; i < 256; i++) {
-            let c = i;
-            for (let j = 0; j < 8; j++) {
-                c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
-            }
-            table[i] = c;
-        }
-        let crc = 0 ^ (-1);
-        for (let i = 0; i < str.length; i++) {
-            crc = (crc >>> 8) ^ table[(crc ^ str.charCodeAt(i)) & 0xFF];
-        }
-        return (crc ^ (-1)) >>> 0;
-    }
-
-    function createZip(files) {
-        let offset = 0;
-        let localHeaders = [];
-        let centralDirHeaders = [];
-
-        function strToBytes(str) {
-            let buf = new Uint8Array(str.length);
-            for (let i = 0; i < str.length; i++) {
-                buf[i] = str.charCodeAt(i) & 0xFF;
-            }
-            return buf;
-        }
-
-        files.forEach(file => {
-            let nameBytes = strToBytes(file.name);
-            let contentBytes = strToBytes(file.content);
-            let crc = crc32(file.content);
-            let size = contentBytes.length;
-
-            let lfHeader = new Uint8Array(30 + nameBytes.length);
-            lfHeader[0] = 0x50; lfHeader[1] = 0x4B; lfHeader[2] = 0x03; lfHeader[3] = 0x04;
-            lfHeader[4] = 10; lfHeader[5] = 0;
-            lfHeader[6] = 0; lfHeader[7] = 0;
-            lfHeader[8] = 0; lfHeader[9] = 0;
-            lfHeader[10] = 0; lfHeader[11] = 0;
-            lfHeader[12] = 0; lfHeader[13] = 0;
-            
-            lfHeader[14] = crc & 0xFF; lfHeader[15] = (crc >>> 8) & 0xFF;
-            lfHeader[16] = (crc >>> 16) & 0xFF; lfHeader[17] = (crc >>> 24) & 0xFF;
-
-            lfHeader[18] = size & 0xFF; lfHeader[19] = (size >>> 8) & 0xFF;
-            lfHeader[20] = (size >>> 16) & 0xFF; lfHeader[21] = (size >>> 24) & 0xFF;
-            lfHeader[22] = size & 0xFF; lfHeader[23] = (size >>> 8) & 0xFF;
-            lfHeader[24] = (size >>> 16) & 0xFF; lfHeader[25] = (size >>> 24) & 0xFF;
-
-            lfHeader[26] = nameBytes.length & 0xFF; lfHeader[27] = (nameBytes.length >>> 8) & 0xFF;
-            lfHeader[28] = 0; lfHeader[29] = 0;
-
-            lfHeader.set(nameBytes, 30);
-
-            localHeaders.push({ header: lfHeader, data: contentBytes, offset: offset });
-            offset += lfHeader.length + contentBytes.length;
-        });
-
-        let centralDirOffset = offset;
-        let centralDirSize = 0;
-
-        files.forEach((file, idx) => {
-            let nameBytes = strToBytes(file.name);
-            let loc = localHeaders[idx];
-            let crc = crc32(file.content);
-            let size = loc.data.length;
-
-            let cdHeader = new Uint8Array(46 + nameBytes.length);
-            cdHeader[0] = 0x50; cdHeader[1] = 0x4B; cdHeader[2] = 0x01; cdHeader[3] = 0x02;
-            cdHeader[4] = 10; cdHeader[5] = 0;
-            cdHeader[6] = 10; cdHeader[7] = 0;
-            cdHeader[8] = 0; cdHeader[9] = 0;
-            cdHeader[10] = 0; cdHeader[11] = 0;
-            cdHeader[12] = 0; cdHeader[13] = 0;
-            cdHeader[14] = 0; cdHeader[15] = 0;
-            
-            cdHeader[16] = crc & 0xFF; cdHeader[17] = (crc >>> 8) & 0xFF;
-            cdHeader[18] = (crc >>> 16) & 0xFF; cdHeader[19] = (crc >>> 24) & 0xFF;
-
-            cdHeader[20] = size & 0xFF; cdHeader[21] = (size >>> 8) & 0xFF;
-            cdHeader[22] = (size >>> 16) & 0xFF; cdHeader[23] = (size >>> 24) & 0xFF;
-            cdHeader[24] = size & 0xFF; cdHeader[25] = (size >>> 8) & 0xFF;
-            cdHeader[26] = (size >>> 16) & 0xFF; cdHeader[27] = (size >>> 24) & 0xFF;
-
-            cdHeader[28] = nameBytes.length & 0xFF; cdHeader[29] = (nameBytes.length >>> 8) & 0xFF;
-            cdHeader[30] = 0; cdHeader[31] = 0;
-            cdHeader[32] = 0; cdHeader[33] = 0;
-            cdHeader[34] = 0; cdHeader[35] = 0;
-            cdHeader[36] = 0; cdHeader[37] = 0;
-            cdHeader[38] = 0; cdHeader[39] = 0; cdHeader[40] = 0; cdHeader[41] = 0;
-            
-            cdHeader[42] = loc.offset & 0xFF; cdHeader[43] = (loc.offset >>> 8) & 0xFF;
-            cdHeader[44] = (loc.offset >>> 16) & 0xFF; cdHeader[45] = (loc.offset >>> 24) & 0xFF;
-
-            cdHeader.set(nameBytes, 46);
-            centralDirHeaders.push(cdHeader);
-            centralDirSize += cdHeader.length;
-        });
-
-        let eocd = new Uint8Array(22);
-        eocd[0] = 0x50; eocd[1] = 0x4B; eocd[2] = 0x05; eocd[3] = 0x06;
-        eocd[4] = 0; eocd[5] = 0;
-        eocd[6] = 0; eocd[7] = 0;
-        eocd[8] = files.length & 0xFF; eocd[9] = (files.length >>> 8) & 0xFF;
-        eocd[10] = files.length & 0xFF; eocd[11] = (files.length >>> 8) & 0xFF;
-        
-        eocd[12] = centralDirSize & 0xFF; eocd[13] = (centralDirSize >>> 8) & 0xFF;
-        eocd[14] = (centralDirSize >>> 16) & 0xFF; eocd[15] = (centralDirSize >>> 24) & 0xFF;
-
-        eocd[16] = centralDirOffset & 0xFF; eocd[17] = (centralDirOffset >>> 8) & 0xFF;
-        eocd[18] = (centralDirOffset >>> 16) & 0xFF; eocd[19] = (centralDirOffset >>> 24) & 0xFF;
-
-        eocd[20] = 0; eocd[21] = 0;
-
-        let totalSize = centralDirOffset + centralDirSize + eocd.length;
-        let zipData = new Uint8Array(totalSize);
-        let curOffset = 0;
-
-        localHeaders.forEach(loc => {
-            zipData.set(loc.header, curOffset);
-            curOffset += loc.header.length;
-            zipData.set(loc.data, curOffset);
-            curOffset += loc.data.length;
-        });
-
-        centralDirHeaders.forEach(header => {
-            zipData.set(header, curOffset);
-            curOffset += header.length;
-        });
-
-        zipData.set(eocd, curOffset);
-        return zipData;
-    }
-
-    // Beenden der Arbeit & nativer, iOS-kompatibler ZIP-Teilen-Export
-    async function stopTask() {
-        clearInterval(timerInterval);
-        navigator.geolocation.clearWatch(watchId);
-        clearTimeout(stillstandTimer);
-
-        document.getElementById("start-btn").style.display = "block";
-        document.getElementById("stop-btn").style.display = "none";
-        document.getElementById("gps-status").innerHTML = "Inaktiv";
-        document.getElementById("gps-status").style.backgroundColor = "#ecf0f1";
-
-        const driverSelect = document.getElementById("driver-select");
-        const driverId = driverSelect.value || "WKR1";
-        const driverName = driverSelect.options[driverSelect.selectedIndex].text;
-
-        const tractorSelect = document.getElementById("tractor-select");
-        const tractorId = tractorSelect.value || "DVC1";
-        const tractorName = tractorSelect.options[tractorSelect.selectedIndex].text;
-
-        const implementSelect = document.getElementById("implement-select");
-        const implementId = implementSelect.value || "DVC2";
-        const implementName = implementSelect.options[implementSelect.selectedIndex].text;
-        
-        const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
-        const productName = document.getElementById("product-name").value || "Keines";
-        const productRate = document.getElementById("product-rate").value || "0";
-        const productUnit = document.getElementById("product-unit").value;
-
-        let pdtId = "PDT1";
-        if (productName !== "Keines") {
-            pdtId = productMap[productName] || "PDT200";
-        }
-
-        const visitedFields = [...new Set(fieldLogs.map(l => l.fieldId))];
-        if (visitedFields.length === 0) {
-            const currentField = document.getElementById("field-select").value;
-            if (currentField) visitedFields.push(currentField);
-        }
-
-        // 1. GENERIERE INDEX-DATEI: TASKDATA.XML (Ohne PTGs!)
-        let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
-        taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
-        
-        if (originalMasterDataXml !== "") {
-            taskDataXml += originalMasterDataXml;
-        } else {
-            taskDataXml += '  <CTR ID="CTR1" A="Fahrer" />\n';
-            if (productName !== "Keines") {
-                taskDataXml += '  <PDT ID="' + pdtId + '" A="' + productName + '">\n';
-                taskDataXml += '    <ASP A="' + productRate + '" B="1" />\n';
-                taskDataXml += '  </PDT>\n';
-            }
-        }
-
-        visitedFields.forEach((fId, idx) => {
-            const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
-            const taskDesignator = "Task_Schlag_" + fId;
-            
-            taskDataXml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="COPY_' + taskDesignator + '" D="FRM10" E="' + fId + '" G="3">\n';
-            taskDataXml += '    <DAN A="' + tractorId + '" />\n';
-            taskDataXml += '    <DAN A="' + implementId + '" />\n';
-            taskDataXml += '    <WAN A="' + driverId + '" />\n';
-
-            if (productName !== "Keines") {
-                taskDataXml += '    <PAN A="' + pdtId + '">\n';
-                taskDataXml += '      <ASP A="' + productRate + '" B="1" />\n';
-                taskDataXml += '    </PAN>\n';
-            }
-
-            stateLogs.forEach((log, sIdx) => {
-                const nextLog = stateLogs[sIdx + 1];
-                const startTime = log.time;
-                const stopTime = nextLog ? nextLog.time : new Date().toISOString();
-                let isoxmlType = "1";
-                if (log.state === "Pause" || log.state === "Wartezeit") isoxmlType = "2";
-                if (log.state === "Rüstzeit") isoxmlType = "3";
-
-                taskDataXml += '    <TIM A="' + startTime + '" B="' + stopTime + '" C="' + isoxmlType + '" />\n';
-            });
-
-            const fieldPoints = routePoints.filter(p => p.fieldId === fId);
-            if (fieldPoints.length > 0) {
-                taskDataXml += '    <TLG A="' + tlgFilename + '" B="1" C="0" D="1" />\n';
-            }
-
-            taskDataXml += '  </TSK>\n';
-        });
-
-        taskDataXml += '</ISO11783_TaskData>\n';
-
-        // 2. GENERIERE SEPARATE TLGxxxxx.XML DATEIEN
-        let filesToZip = [
-            { name: "TASKDATA.XML", content: taskDataXml }
-        ];
-
-        visitedFields.forEach((fId, idx) => {
-            const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
-            const fieldPoints = routePoints.filter(p => p.fieldId === fId);
-            
-            if (fieldPoints.length > 0) {
-                let tlgXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
-                tlgXml += '<TLG A="' + tlgFilename + '" B="1" C="0" D="1">\n';
-                fieldPoints.forEach(p => {
-                    tlgXml += '  <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + p.alt + '" D="' + p.time + '" />\n';
-                });
-                tlgXml += '</TLG>\n';
-                
-                filesToZip.push({
-                    name: tlgFilename + ".XML",
-                    content: tlgXml
-                });
-            }
-        });
-
-        // 3. PACKE DATEIEN IN EIN STANDARD-ZIP-ARCHIV
-        const zipBinary = createZip(filesToZip);
-        const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
-        const zipFile = new File([zipBinary], "TASKDATA.ZIP", { type: "application/zip" });
-
-        // NATIVES iOS TEILEN
-        if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
-            try {
-                const reportText = 
-                    `Hallo Büro-Team,\n\nhier ist mein neuer Einsatz-Report:\n\n` +
-                    `- Fahrer: ${driverName}\n` +
-                    `- Traktor: ${tractorName}\n` +
-                    `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m Arbeitsbreite)\n` +
-                    `- Bearbeitete Fläche: ${areaHectares} ha\n` +
-                    `- Dokumentiertes Mittel: ${productName} (${productRate} ${productUnit})\n` +
-                    `- Gesamtdauer: ${document.getElementById("stat-duration").innerText}\n\n` +
-                    `Die standardkonforme "TASKDATA.ZIP"-Datei ist direkt an diese Nachricht angehängt!`;
-
-                await navigator.share({
-                    files: [zipFile],
-                    title: 'Agri-Tracker Export',
-                    text: reportText
-                });
-                
-                console.log("Erfolgreich nativ geteilt!");
-            } catch (err) {
-                console.error("Natives Teilen fehlgeschlagen, nutze Fallback:", err);
-                triggerStandardDownload(zipBinary);
-            }
-        } else {
-            triggerStandardDownload(zipBinary);
-        }
-    }
-
-    function triggerStandardDownload(zipBinary) {
-        const blob = new Blob([zipBinary], { type: "application/zip" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "TASKDATA.ZIP";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        
-        const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
-        alert("Einsatz beendet!\nBearbeitete Fläche: " + areaHectares + " ha\n\nDie 'TASKDATA.ZIP' wurde heruntergeladen.");
-    }
-</script>
-</body>
-</html>
+            const pdtElements = xmlDoc.getElementsByTagName("PDT
