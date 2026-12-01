@@ -153,7 +153,6 @@
         <select id="tractor-select">
             <option value="">-- Bitte wählen / XML laden --</option>
         </select>
-        <!-- 📡 Bluetooth-Schnellauswahl Button -->
         <button type="button" class="btn-primary" onclick="connectBluetooth()" style="margin-top: 6px; background-color: #007aff; font-size: 13px; padding: 8px;">📡 Bluetooth-Traktor suchen</button>
     </div>
     <div class="form-group">
@@ -213,6 +212,15 @@
         </div>
     </div>
 
+    <!-- E-Mail-Empfänger (Büro) -->
+    <div class="width-highlight" style="background-color: #f3f0ff; border-color: #845ef7;">
+        <h3 style="margin-top:0; font-size:14px; color:#7048e8;">📧 Empfänger Büro</h3>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="office-email">Büro E-Mail-Adresse:</label>
+            <input type="email" id="office-email" placeholder="z.B. buero@betrieb.de" value="">
+        </div>
+    </div>
+
     <!-- 3. Tracking-Steuerung -->
     <h2>3. Dokumentation & GPS</h2>
     <div class="status-box" id="gps-status">Inaktiv</div>
@@ -245,7 +253,7 @@
 </div>
 
 <script>
-    // Globale Tracking-Variablen
+    // Globale Tracking-Variablen (Keine Duplikate!)
     let watchId = null;
     let timerInterval = null;
     let secondsElapsed = 0;
@@ -277,6 +285,12 @@
         if (cachedXml) {
             console.log("Stammdaten aus dem lokalen Cache geladen.");
             parseAndPopulateXML(cachedXml, true);
+        }
+
+        // Büro-Mail aus Cache laden
+        const cachedMail = localStorage.getItem("savedOfficeEmail");
+        if (cachedMail) {
+            document.getElementById("office-email").value = cachedMail;
         }
     };
 
@@ -404,7 +418,7 @@
             });
             originalMasterDataXml = masterXmlBuffer; 
 
-            // WKR
+            // WKR (Worker/Fahrer) einlesen
             const wkrElements = xmlDoc.getElementsByTagName("WKR");
             const driverSelect = document.getElementById("driver-select");
             driverSelect.innerHTML = '<option value="">-- Fahrer wählen --</option>';
@@ -416,7 +430,7 @@
                 driverSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
             }
 
-            // PFD
+            // PFD (Schläge)
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
             const fieldSelect = document.getElementById("field-select");
             fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
@@ -428,7 +442,7 @@
                 fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
             }
 
-            // PDT
+            // PDT (Produkte) einlesen
             const pdtElements = xmlDoc.getElementsByTagName("PDT");
             const productList = document.getElementById("product-list");
             if (productList) {
@@ -472,9 +486,7 @@
                 alert("TASKDATA.XML erfolgreich eingelesen und dauerhaft gespeichert!");
             }
             
-            // Smarte Bluetooth-Erkennung über die URL oder Cache prüfen
             selectTractorByName(getQueryParam("autoTractor"));
-            
             return true;
         } catch (err) {
             alert("Fehler beim Verarbeiten der XML-Datei: " + err.message);
@@ -498,7 +510,6 @@
         reader.readAsText(file);
     }
 
-    // --- NEU: Bluetooth-Erkennungsfunktion ---
     function selectTractorByName(tractorName) {
         if (!tractorName) return;
 
@@ -508,14 +519,13 @@
             const optionText = tractorSelect.options[i].text.toLowerCase();
             if (optionText.includes(tractorName.toLowerCase())) {
                 tractorSelect.selectedIndex = i;
-                onImplementChanged(); // Löst automatische Breite aus
+                onImplementChanged(); 
                 console.log(`Automatische Traktor-Auswahl via Bluetooth: ${tractorSelect.options[i].text}`);
                 break;
             }
         }
     }
 
-    // In-App Bluetooth Suche (Web Bluetooth API)
     async function connectBluetooth() {
         if (!navigator.bluetooth) {
             alert("Web-Bluetooth wird von diesem Browser/Gerät nicht direkt unterstützt. Bitte nutzen Sie die Apple Kurzbefehle-Methode, um das Bluetooth Ihres Traktors mit der App zu verbinden!");
@@ -561,7 +571,6 @@
 
         const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
 
-        // Spur auf der Karte zurücksetzen
         if (mapPolyline) mapPolyline.setLatLngs([]);
 
         timerInterval = setInterval(() => {
@@ -584,7 +593,6 @@
                 routePoints.push({ lat, lon, alt, time, fieldId: currentField });
                 document.getElementById("stat-points").innerText = routePoints.length;
 
-                // Live-Spur auf Karte zentrieren & zeichnen
                 if (map && mapMarker && mapPolyline) {
                     const currentPos = [lat, lon];
                     mapMarker.setLatLng(currentPos);
@@ -592,9 +600,9 @@
                     map.setView(currentPos, 16); 
                 }
 
+                // --- FEHLERBEHEBUNG: Smart-GPS-Messer für unregelmäßige Updates ---
                 if (lastPosition) {
                     const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
-                    
                     if (dist > 1.5) {
                         totalDistanceMeters += dist;
                         document.getElementById("stat-distance").innerText = Math.round(totalDistanceMeters) + " m";
@@ -605,8 +613,17 @@
                             const areaHectares = calculatedAreaSqm / 10000;
                             document.getElementById("stat-area").innerText = areaHectares.toFixed(3) + " ha";
                         }
+                        
+                        // Letzten Messpunkt NUR updaten, wenn Bewegung verbucht wurde!
+                        lastPosition = { lat, lon };
                     }
+                } else {
+                    lastPosition = { lat, lon };
+                }
 
+                // Stillstandsüberwachung (unabhängig vom GPS-Messer)
+                if (lastPosition) {
+                    const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
                     if (dist < STILLSTAND_SCHWELLE_METER) {
                         if (!stillstandTimer) {
                             stillstandTimer = setTimeout(() => { triggerStateQuery(); }, STILLSTAND_ZEIT_MS);
@@ -619,7 +636,6 @@
                         }
                     }
                 }
-                lastPosition = { lat, lon };
             },
             (err) => console.log(err),
             { enableHighAccuracy: true, maximumAge: 0 }
@@ -642,7 +658,7 @@
         stillstandTimer = null;
     }
 
-    // ZIP EXPORTER IMPLEMENTATION
+    // --- ZIP EXPORTER IMPLEMENTATION ---
     function crc32(str) {
         let table = [];
         for (let i = 0; i < 256; i++) {
@@ -724,7 +740,6 @@
             cdHeader[16] = crc & 0xFF; cdHeader[17] = (crc >>> 8) & 0xFF;
             cdHeader[18] = (crc >>> 16) & 0xFF; cdHeader[19] = (crc >>> 24) & 0xFF;
 
-            cdHeader[20] = size & 0xFF; cdHeader[21] = (CDHEADER >>> 8) & 0xFF; // Fallback correction
             cdHeader[20] = size & 0xFF; cdHeader[21] = (size >>> 8) & 0xFF;
             cdHeader[22] = (size >>> 16) & 0xFF; cdHeader[23] = (size >>> 24) & 0xFF;
             cdHeader[24] = size & 0xFF; cdHeader[25] = (size >>> 8) & 0xFF;
@@ -780,6 +795,7 @@
         return zipData;
     }
 
+    // Beenden der Arbeit & Standard-ISOXML-Export
     function stopTask() {
         clearInterval(timerInterval);
         navigator.geolocation.clearWatch(watchId);
@@ -790,14 +806,28 @@
         document.getElementById("gps-status").innerHTML = "Inaktiv";
         document.getElementById("gps-status").style.backgroundColor = "#ecf0f1";
 
-        const driverId = document.getElementById("driver-select").value || "WKR1";
-        const tractorId = document.getElementById("tractor-select").value || "DVC1";
-        const implementId = document.getElementById("implement-select").value || "DVC2";
+        const driverSelect = document.getElementById("driver-select");
+        const driverId = driverSelect.value || "WKR1";
+        const driverName = driverSelect.options[driverSelect.selectedIndex].text;
+
+        const tractorSelect = document.getElementById("tractor-select");
+        const tractorId = tractorSelect.value || "DVC1";
+        const tractorName = tractorSelect.options[tractorSelect.selectedIndex].text;
+
+        const implementSelect = document.getElementById("implement-select");
+        const implementId = implementSelect.value || "DVC2";
+        const implementName = implementSelect.options[implementSelect.selectedIndex].text;
         
         const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
         const productName = document.getElementById("product-name").value || "Keines";
         const productRate = document.getElementById("product-rate").value || "0";
         const productUnit = document.getElementById("product-unit").value;
+
+        // Büro E-Mail-Adresse speichern
+        const officeEmail = document.getElementById("office-email").value;
+        if (officeEmail) {
+            localStorage.setItem("savedOfficeEmail", officeEmail);
+        }
 
         let pdtId = "PDT1";
         if (productName !== "Keines") {
@@ -810,6 +840,7 @@
             if (currentField) visitedFields.push(currentField);
         }
 
+        // 1. GENERIERE STANDARD-INDEX-DATEI: TASKDATA.XML (Keine PTG-Knoten!)
         let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
         taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
         
@@ -852,6 +883,7 @@
 
             const fieldPoints = routePoints.filter(p => p.fieldId === fId);
             if (fieldPoints.length > 0) {
+                // Nur die Standard-TLG-Referenz (Auspuffen der PTGs in die externe Datei)
                 taskDataXml += '    <TLG A="' + tlgFilename + '" B="1" C="0" D="1" />\n';
             }
 
@@ -860,6 +892,7 @@
 
         taskDataXml += '</ISO11783_TaskData>\n';
 
+        // 2. GENERIERE DIE SEPARATEN TLGxxxxx.XML DATEIEN
         let filesToZip = [
             { name: "TASKDATA.XML", content: taskDataXml }
         ];
@@ -871,11 +904,9 @@
             if (fieldPoints.length > 0) {
                 let tlgXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
                 tlgXml += '<TLG A="' + tlgFilename + '" B="1" C="0" D="1">\n';
-                
                 fieldPoints.forEach(p => {
                     tlgXml += '  <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + p.alt + '" D="' + p.time + '" />\n';
                 });
-                
                 tlgXml += '</TLG>\n';
                 
                 filesToZip.push({
@@ -885,9 +916,12 @@
             }
         });
 
+        // 3. PACKE DIE DATEIEN IN EIN STANDARD-ZIP-ARCHIV
         const zipBinary = createZip(filesToZip);
         const blob = new Blob([zipBinary], { type: "application/zip" });
         const url = URL.createObjectURL(blob);
+        
+        // Automatischer Dateidownload
         const a = document.createElement("a");
         a.href = url;
         a.download = "TASKDATA.ZIP";
@@ -897,7 +931,26 @@
         URL.revokeObjectURL(url);
         
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
-        alert("Einsatz beendet!\nGesamtfläche: " + areaHectares + " ha\nTASKDATA.ZIP wurde erfolgreich generiert!");
+
+        // --- NEU: E-Mail-Integration (Automatisches Öffnen der E-Mail-App) ---
+        if (officeEmail) {
+            const subject = encodeURIComponent(`🚜 Agri-Tracker Einsatz-Report vom ${new Date().toLocaleDateString()}`);
+            const body = encodeURIComponent(
+                `Hallo Büro-Team,\n\nhier ist mein Einsatz-Report vom ${new Date().toLocaleDateString()}:\n\n` +
+                `- Fahrer: ${driverName}\n` +
+                `- Traktor: ${tractorName}\n` +
+                `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m Arbeitsbreite)\n` +
+                `- Bearbeitete Fläche: ${areaHectares} ha\n` +
+                `- Dokumentiertes Mittel: ${productName} (${productRate} ${productUnit})\n` +
+                `- Gesamtdauer: ${document.getElementById("stat-duration").innerText}\n\n` +
+                `HINWEIS: Bitte hänge die heruntergeladene "TASKDATA.ZIP"-Datei aus deinem Download-Ordner kurz an diese E-Mail an, bevor du sie absendest.\n\nViele Grüße\n${driverName}`
+            );
+            
+            // Öffnet die E-Mail-App
+            window.location.href = `mailto:${officeEmail}?subject=${subject}&body=${body}`;
+        }
+        
+        alert("Einsatz beendet!\nGesamtfläche: " + areaHectares + " ha\nTASKDATA.ZIP wurde erfolgreich generiert und heruntergeladen!\n\nWenn eine Büro-E-Mail eingetragen ist, öffnet sich jetzt deine E-Mail-App.");
     }
 </script>
 </body>
