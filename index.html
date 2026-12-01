@@ -147,6 +147,78 @@
             font-size: 12px;
         }
 
+        /* ⚡ Zuletzt verwendete Kombinationen (Schnellstart-Chips) */
+        .presets-box {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+        }
+        .presets-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .presets-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .preset-chip-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .preset-chip {
+            background: #ffffff;
+            border: 1px solid #94a3b8;
+            border-radius: 6px;
+            padding: 8px 10px;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.15s ease-in-out;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .preset-chip:hover {
+            border-color: #2980b9;
+            background-color: #f0f7fc;
+            transform: translateY(-1px);
+        }
+        .preset-chip:active {
+            transform: translateY(0);
+        }
+        .preset-main {
+            font-size: 13px;
+            font-weight: bold;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .preset-sub {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 3px;
+            line-height: 1.3;
+        }
+        .preset-tag {
+            display: inline-block;
+            background: #e2e8f0;
+            color: #334155;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+        .preset-tag.product {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
         #map {
             width: 100%;
             height: 300px;
@@ -193,7 +265,7 @@
             max-width: 90%;
         }
 
-        /* 🔋 OLED Akku-Schon-Overlay (Reines Schwarz schaltet OLED-Pixel ab) */
+        /* 🔋 OLED Akku-Schon-Overlay */
         #oled-curtain {
             display: none;
             position: fixed;
@@ -241,7 +313,7 @@
 
 <div id="toast-banner">🌾 Schlagwechsel erkannt</div>
 
-<!-- 🔋 OLED Schwarz-Bildschirm Überzug (Pixel AUS = Maximaler Akkuschutz) -->
+<!-- 🔋 OLED Schwarz-Bildschirm Überzug -->
 <div id="oled-curtain" ondblclick="toggleOledBatterySaver(false)">
     <div style="font-size: 32px; margin-bottom: 10px;">🔋</div>
     <h3>OLED AKKU-SCHONMODUS AKTIV</h3>
@@ -276,6 +348,18 @@
 
     <!-- 2. Arbeits-Konfiguration -->
     <h2>2. Einsatz-Konfiguration</h2>
+
+    <!-- ⚡ Schnellstart: Zuletzt verwendete Kombinationen -->
+    <div id="recent-presets-box" class="presets-box" style="display: none;">
+        <div class="presets-header">
+            <span class="presets-title">⚡ Zuletzt genutzte Kombinationen</span>
+            <span style="font-size: 11px; color: #64748b;">(Tippen zum Laden)</span>
+        </div>
+        <div id="recent-presets-list" class="preset-chip-list">
+            <!-- Wird dynamisch mit bis zu 3 Kombinationen befüllt -->
+        </div>
+    </div>
+
     <div class="form-group">
         <label for="driver-select">Fahrer (WKR):</label>
         <select id="driver-select">
@@ -407,7 +491,7 @@
     let watchId = null;
     let timerInterval = null;
 
-    // ⏱️ Timestamp-basierte Zeitrechnung (Resistent gegen Hintergrund-Drosselung)
+    // ⏱️ Timestamp-basierte Zeitrechnung
     let startTimestamp = null;
     let accumulatedWorkMs = 0;
     let accumulatedPauseMs = 0;
@@ -433,7 +517,7 @@
     let productMap = {};
     let originalMasterDataXml = "";
 
-    // Geofencing-Strukturen: PFD_ID -> { name: string, polygons: [ [{lat, lon}], ... ], bounds: [{minLat, maxLat, minLon, maxLon}] }
+    // Geofencing-Strukturen
     let fieldBoundaries = {};
     let fieldLookup = {};
 
@@ -459,7 +543,9 @@
             parseAndPopulateXML(cachedXml, true);
         }
 
-        // Sichtbarkeits-Listener (prüft Timer-Status sofort beim Zurückkehren in den Vordergrund)
+        renderRecentPresets();
+
+        // Sichtbarkeits-Listener
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible" && watchId !== null) {
                 updateTimers();
@@ -498,6 +584,176 @@
         }, 4000);
     }
 
+    // ==========================================
+    // ⚡ MANAGEMENT DER LETZTEN 3 KOMBINATIONEN
+    // ==========================================
+    function getRecentPresets() {
+        try {
+            const raw = localStorage.getItem("agriRecentPresets");
+            return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+            console.warn("Konnte Presets nicht laden:", e);
+            return [];
+        }
+    }
+
+    function saveCurrentAsPreset() {
+        const driverSel = document.getElementById("driver-select");
+        const tractorSel = document.getElementById("tractor-select");
+        const implSel = document.getElementById("implement-select");
+
+        const driverId = driverSel ? driverSel.value : "";
+        const driverName = driverSel && driverSel.selectedIndex >= 0 ? driverSel.options[driverSel.selectedIndex].text : "";
+
+        const tractorId = tractorSel ? tractorSel.value : "";
+        const tractorName = tractorSel && tractorSel.selectedIndex >= 0 ? tractorSel.options[tractorSel.selectedIndex].text : "";
+
+        const implId = implSel ? implSel.value : "";
+        const implName = implSel && implSel.selectedIndex >= 0 ? implSel.options[implSel.selectedIndex].text : "";
+
+        // Nur speichern, wenn mindestens Traktor oder Anbaugerät gewählt ist
+        if (!tractorId && !implId) return;
+
+        const workingWidth = document.getElementById("working-width")?.value || "3.00";
+        const taskCategory = document.getElementById("task-category")?.value || "Bodenbearbeitung";
+        const productName = document.getElementById("product-name")?.value?.trim() || "";
+        const productRate = document.getElementById("product-rate")?.value?.trim() || "";
+        const productUnit = document.getElementById("product-unit")?.value || "kg/ha";
+
+        const newPreset = {
+            driverId,
+            driverName: driverName.replace(/^--.*--$/, "").trim(),
+            tractorId,
+            tractorName: tractorName.replace(/^--.*--$/, "").trim(),
+            implId,
+            implName: implName.replace(/^--.*--$/, "").trim(),
+            workingWidth,
+            taskCategory,
+            productName,
+            productRate,
+            productUnit
+        };
+
+        let presets = getRecentPresets();
+
+        // Duplikate (gleicher Traktor, Anbaugerät, Fahrer und Mittel) entfernen
+        presets = presets.filter(p => !(
+            p.tractorId === newPreset.tractorId &&
+            p.implId === newPreset.implId &&
+            p.driverId === newPreset.driverId &&
+            p.productName === newPreset.productName
+        ));
+
+        // Neue Kombination ganz vorne einfügen
+        presets.unshift(newPreset);
+
+        // Auf maximal 3 Kombinationen begrenzen
+        if (presets.length > 3) {
+            presets = presets.slice(0, 3);
+        }
+
+        try {
+            localStorage.setItem("agriRecentPresets", JSON.stringify(presets));
+        } catch (e) {
+            console.warn("Fehler beim Speichern der Presets:", e);
+        }
+
+        renderRecentPresets();
+    }
+
+    function renderRecentPresets() {
+        const box = document.getElementById("recent-presets-box");
+        const list = document.getElementById("recent-presets-list");
+        if (!box || !list) return;
+
+        const presets = getRecentPresets();
+        if (!presets || presets.length === 0) {
+            box.style.display = "none";
+            return;
+        }
+
+        list.innerHTML = "";
+        presets.forEach((p, idx) => {
+            const chip = document.createElement("div");
+            chip.className = "preset-chip";
+            chip.onclick = () => applyPreset(idx);
+
+            const tractorDisp = p.tractorName || "Traktor";
+            const implDisp = p.implName || "Gerät";
+            const driverDisp = p.driverName || "Fahrer nicht gewählt";
+
+            let productBadge = "";
+            if (p.productName) {
+                const rateText = p.productRate ? ` (${p.productRate} ${p.productUnit})` : "";
+                productBadge = `<span class="preset-tag product">💊 ${p.productName}${rateText}</span>`;
+            }
+
+            chip.innerHTML = `
+                <div class="preset-main">
+                    🚜 <span>${tractorDisp}</span> + <span>${implDisp}</span>
+                </div>
+                <div class="preset-sub">
+                    <span class="preset-tag">👤 ${driverDisp}</span>
+                    <span class="preset-tag">📐 ${p.workingWidth} m</span>
+                    ${productBadge}
+                </div>
+            `;
+            list.appendChild(chip);
+        });
+
+        box.style.display = "block";
+    }
+
+    function applyPreset(index) {
+        const presets = getRecentPresets();
+        const p = presets[index];
+        if (!p) return;
+
+        // Fahrer
+        const driverSel = document.getElementById("driver-select");
+        if (driverSel && p.driverId) {
+            driverSel.value = p.driverId;
+        }
+
+        // Traktor
+        const tractorSel = document.getElementById("tractor-select");
+        if (tractorSel && p.tractorId) {
+            tractorSel.value = p.tractorId;
+        }
+
+        // Anbaugerät
+        const implSel = document.getElementById("implement-select");
+        if (implSel && p.implId) {
+            implSel.value = p.implId;
+            onImplementChanged(); // Aktualisiert auch Kategorie & Breite
+        }
+
+        // Arbeitsbreite überschreiben falls explizit gespeichert
+        if (p.workingWidth) {
+            const widthField = document.getElementById("working-width");
+            if (widthField) widthField.value = p.workingWidth;
+        }
+
+        // Produkt / Mitteldaten wiederherstellen
+        const prodNameInput = document.getElementById("product-name");
+        const prodRateInput = document.getElementById("product-rate");
+        const prodUnitSelect = document.getElementById("product-unit");
+
+        if (p.productName) {
+            if (prodNameInput) prodNameInput.value = p.productName;
+            if (prodRateInput) prodRateInput.value = p.productRate || "";
+            if (prodUnitSelect && p.productUnit) prodUnitSelect.value = p.productUnit;
+            // Produkt-Sektion sichtbar schalten
+            const prodSec = document.getElementById("product-section");
+            if (prodSec) prodSec.style.display = "block";
+        } else {
+            if (prodNameInput) prodNameInput.value = "";
+            if (prodRateInput) prodRateInput.value = "";
+        }
+
+        showDriverToast(`⚡ Kombination geladen: ${p.tractorName || 'Traktor'} + ${p.implName || 'Gerät'}`, "#2980b9");
+    }
+
     // 🔋 OLED-Akkuschonmodus Toggle
     function toggleOledBatterySaver(enable) {
         const curtain = document.getElementById("oled-curtain");
@@ -508,7 +764,7 @@
         }
     }
 
-    // 🛡️ Web Wake Lock API (Verhindert ungewolltes Einschlafen, wenn Stromquelle vorhanden)
+    // 🛡️ Web Wake Lock API
     async function requestWakeLock() {
         try {
             if ('wakeLock' in navigator) {
@@ -529,13 +785,12 @@
         }
     }
 
-    // 🔊 Background Keep-Alive Audio (Hält WebKit/iOS Hintergrund-Dienste aktiv)
+    // 🔊 Background Keep-Alive Audio
     function startSilentAudioKeepAlive() {
         try {
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             if (AudioContext) {
                 audioKeepAliveContext = new AudioContext();
-                // Nahezu stummer Oszillator (0.0001 Gain) hält den Audiokanal und Hintergrund-Timer aktiv
                 const osc = audioKeepAliveContext.createOscillator();
                 const gain = audioKeepAliveContext.createGain();
                 gain.gain.value = 0.00001;
@@ -555,7 +810,7 @@
         }
     }
 
-    // 💾 Automatischer Crash-Schutz (Session persistieren)
+    // 💾 Automatischer Crash-Schutz
     function persistCurrentSession() {
         if (!startTimestamp) return;
         const sessionData = {
@@ -579,7 +834,6 @@
         try {
             localStorage.setItem("activeTrackingSession", JSON.stringify(sessionData));
         } catch (err) {
-            // Falls LocalStorage bei riesigen Routen voll wird, alte Punkte trimmen
             console.warn("Konnte Session nicht vollständig speichern:", err);
         }
     }
@@ -641,7 +895,6 @@
 
         mapPolyline = L.polyline([], {color: '#70b224', weight: 5, opacity: 0.85}).addTo(map);
 
-        // CLAAS-Traktor SVG Icon
         const claasTractorSvg = `
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="45" height="45">
             <rect x="220" y="100" width="130" height="120" rx="15" fill="#ffffff" stroke="#2c3e50" stroke-width="15"/>
@@ -860,7 +1113,7 @@
         return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
     }
 
-    // ⏱️ Exakte Zeiterfassung via Realzeit-Differenzen
+    // ⏱️ Zeiterfassung via Realzeit-Differenzen
     function updateTimers() {
         if (!startTimestamp) return;
         const now = Date.now();
@@ -884,7 +1137,6 @@
         document.getElementById("stat-pause-time").innerText = formatTime(pauseSec);
         document.getElementById("stat-setup-time").innerText = formatTime(setupSec);
 
-        // OLED Statusanzeige
         const oledTime = document.getElementById("oled-time");
         if (oledTime) oledTime.innerText = formatTime(workSec);
     }
@@ -1007,6 +1259,7 @@
                 showDriverToast("✅ TASKDATA.XML gespeichert!", "#27ae60");
             }
             selectTractorByName(getQueryParam("autoTractor"));
+            renderRecentPresets();
             return true;
         } catch (err) {
             alert("Fehler beim Verarbeiten der XML-Datei: " + err.message);
@@ -1069,6 +1322,9 @@
         const fieldSelect = document.getElementById("field-select");
         let initialFieldId = fieldSelect ? fieldSelect.value : "";
 
+        // 💾 Aktuelle Gerätekombination & Produkt sofort als Preset merken
+        saveCurrentAsPreset();
+
         document.getElementById("start-btn").style.display = "none";
         document.getElementById("active-controls").style.display = "flex";
         document.getElementById("gps-status").innerHTML = "🛰️ Aufzeichnung läuft...";
@@ -1114,7 +1370,7 @@
                 const alt = pos.coords.altitude || 0;
                 const time = new Date().toISOString();
 
-                // 🛰️ Geofencing Prüfung & automatischer Schlagwechsel
+                // 🛰️ Geofencing Prüfung
                 handleGeofencing(lat, lon);
 
                 const currentFieldSelect = document.getElementById("field-select");
@@ -1173,7 +1429,7 @@
                     }
                 }
 
-                // Datenverlustschutz: Alle 10 GPS-Punkte in LocalStorage absichern
+                // Alle 10 GPS-Punkte in LocalStorage absichern
                 if (routePoints.length % 10 === 0) {
                     persistCurrentSession();
                 }
@@ -1188,7 +1444,6 @@
     }
 
     function triggerStateQuery() {
-        // Falls OLED-Curtain aktiv ist, diesen kurz nicht stören, aber vibrieren
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         document.getElementById("state-modal").style.display = "flex";
     }
@@ -1201,7 +1456,6 @@
     function logStateChange(newState) {
         if (currentActivityState === newState) return;
 
-        // Akkumuliere die verstrichene Zeit im alten Zustand
         const now = Date.now();
         const deltaMs = now - lastStateChangeTimestamp;
 
@@ -1329,7 +1583,6 @@
         stillstandTimer = null;
         document.getElementById("state-modal").style.display = "none";
 
-        // Akkumulation finalisieren
         updateTimers();
         stopSilentAudioKeepAlive();
         if (wakeLockSentinel) {
@@ -1360,6 +1613,9 @@
         const productName = document.getElementById("product-name").value || "Keines";
         const productRate = document.getElementById("product-rate").value || "0";
         const productUnit = document.getElementById("product-unit").value;
+
+        // Preset auch beim Abschluss nochmals verifizieren
+        saveCurrentAsPreset();
 
         let pdtId = "PDT1";
         if (productName !== "Keines") {
@@ -1449,10 +1705,8 @@
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
         const zipFile = new File([zipBinary], "TASKDATA.ZIP", { type: "application/zip" });
 
-        // Erfolgreicher Abschluss: Lokalen Sicherungsstand löschen
         clearPersistedSession();
 
-        // Natives Teilen (iOS/Android Share Sheet)
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
             try {
                 const reportText =
