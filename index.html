@@ -390,7 +390,6 @@
         }
     }
 
-    // Schlagwechsel während der Aufzeichnung dokumentieren & GRENZEN ZEICHNEN
     function onFieldChanged() {
         const select = document.getElementById("field-select");
         if (!select || select.selectedIndex === -1) return;
@@ -404,13 +403,10 @@
             alert(`Schlagwechsel dokumentiert: ${selectedText}`);
         }
 
-        // Feldgrenzen auf der Karte einzeichnen
         drawFieldBoundary(selectedId);
     }
 
-    // Zeichnet die geladene Feldgrenze (Polygon) auf die Karte
     function drawFieldBoundary(fieldId) {
-        // Zuerst alte Polygone entfernen
         activeMapPolygons.forEach(p => map.removeLayer(p));
         activeMapPolygons = [];
 
@@ -419,7 +415,6 @@
             return;
         }
 
-        console.log("Zeichne Feldgrenze für Schlag " + fieldId);
         const boundaries = fieldBoundaries[fieldId];
         let leafletCoords = [];
 
@@ -427,7 +422,6 @@
             const polyCoords = polygon.map(pt => [pt.lat, pt.lon]);
             leafletCoords.push(polyCoords);
 
-            // Gelbe Ausfüllung mit blauem Rand für perfekte Lesbarkeit
             const mapPolygon = L.polygon(polyCoords, {
                 color: '#2980b9',       
                 fillColor: '#f1c40f',   
@@ -438,7 +432,6 @@
             activeMapPolygons.push(mapPolygon);
         });
 
-        // Automatisch die Karte auf das ausgewählte Feld zentrieren
         if (leafletCoords.length > 0 && map) {
             const tempBounds = L.polygon(leafletCoords[0]).getBounds();
             for (let i = 1; i < leafletCoords.length; i++) {
@@ -448,9 +441,30 @@
         }
     }
 
+    // --- NEU: Mathematische Distanzberechnung (getDistance) wieder eingefügt ---
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371000; // Erdradius in Metern
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = 
+            Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c; // Distanz in Metern
+    }
+
     function parseAndPopulateXML(rawText, isFromCache = false) {
         try {
             rawText = rawText.trim();
+            
+            // XML Säuberungs-Filter
+            if (rawText.charCodeAt(0) === 0xFEFF || rawText.charCodeAt(0) === 65279) {
+                rawText = rawText.substring(1);
+            }
+            rawText = rawText.replace(/<(\/)?([a-zA-Z0-9]+):/g, '<$1');
+            rawText = rawText.replace(/xmlns:[a-zA-Z0-9]+="[^"]*"/g, '');
+
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(rawText, "text/xml");
 
@@ -470,7 +484,7 @@
             });
             originalMasterDataXml = masterXmlBuffer; 
 
-            // WKR (Worker/Fahrer) einlesen
+            // WKR
             const wkrElements = xmlDoc.getElementsByTagName("WKR");
             const driverSelect = document.getElementById("driver-select");
             driverSelect.innerHTML = '<option value="">-- Fahrer wählen --</option>';
@@ -482,12 +496,12 @@
                 driverSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
             }
 
-            // PFD (Schläge) & Feldgrenzen einlesen
+            // PFD & Feldgrenzen einlesen
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
             const fieldSelect = document.getElementById("field-select");
             fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
             
-            fieldBoundaries = {}; // Zurücksetzen
+            fieldBoundaries = {}; 
 
             for(let i=0; i<pfdElements.length; i++) {
                 const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
@@ -496,7 +510,6 @@
                 const displayName = code ? name + " [" + code + "]" : name;
                 fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
 
-                // Prüfen, ob dieser Schlag Grenzen (<PLN>) enthält
                 const plnElements = pfdElements[i].getElementsByTagName("PLN");
                 if (plnElements.length > 0) {
                     fieldBoundaries[id] = []; 
@@ -517,7 +530,7 @@
                 }
             }
 
-            // PDT (Produkte) einlesen
+            // PDT
             const pdtElements = xmlDoc.getElementsByTagName("PDT");
             const productList = document.getElementById("product-list");
             if (productList) {
@@ -618,14 +631,6 @@
         }
     }
 
-    // Zeitformatierer (Format HH:MM:SS)
-    function formatTime(totalSeconds) {
-        const hrs = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
-        const mins = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
-        const secs = String(totalSeconds % 60).padStart(2, '0');
-        return hrs + ":" + mins + ":" + secs;
-    }
-
     function startTask() {
         const fieldSelect = document.getElementById("field-select");
         if (!fieldSelect || fieldSelect.value === "") {
@@ -653,7 +658,7 @@
         calculatedAreaSqm = 0;
         lastPosition = null;
 
-        startTimeIso = new Date().toISOString(); // Startzeit fixieren
+        startTimeIso = new Date().toISOString(); 
 
         document.getElementById("stat-area").innerText = "0,000 ha";
         document.getElementById("stat-distance").innerText = "0 m";
@@ -661,7 +666,6 @@
 
         if (mapPolyline) mapPolyline.setLatLngs([]);
 
-        // Sekündlicher Intervall
         timerInterval = setInterval(() => {
             secondsElapsed++; 
             
@@ -699,7 +703,6 @@
                     map.setView(currentPos, 16); 
                 }
 
-                // GPS Distanz- & Hektarzähler
                 if (lastPosition) {
                     const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
                     if (dist > 1.5) {
@@ -713,7 +716,6 @@
                             const areaHectares = calculatedAreaSqm / 10000;
                             document.getElementById("stat-area").innerText = areaHectares.toFixed(3) + " ha";
                         }
-                        
                         lastPosition = { lat, lon };
                     }
                 } else {
@@ -758,6 +760,22 @@
     }
 
     // ZIP EXPORTER
+    function crc32(str) {
+        let table = [];
+        for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let j = 0; j < 8; j++) {
+                c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+            }
+            table[i] = c;
+        }
+        let crc = 0 ^ (-1);
+        for (let i = 0; i < str.length; i++) {
+            crc = (crc >>> 8) ^ table[(crc ^ str.charCodeAt(i)) & 0xFF];
+        }
+        return (crc ^ (-1)) >>> 0;
+    }
+
     function createZip(files) {
         let offset = 0;
         let localHeaders = [];
@@ -878,13 +896,12 @@
         return zipData;
     }
 
-    // Beenden der Arbeit & iOS-Teilen-Export
     async function stopTask() {
         clearInterval(timerInterval);
         navigator.geolocation.clearWatch(watchId);
         clearTimeout(stillstandTimer);
 
-        endTimeIso = new Date().toISOString(); // Endzeit fixieren
+        endTimeIso = new Date().toISOString(); 
 
         document.getElementById("start-btn").style.display = "block";
         document.getElementById("stop-btn").style.display = "none";
@@ -919,7 +936,6 @@
             if (currentField) visitedFields.push(currentField);
         }
 
-        // 1. GENERIERE INDEX-DATEI: TASKDATA.XML (Keine PTGs!)
         let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
         taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
         
@@ -970,7 +986,6 @@
 
         taskDataXml += '</ISO11783_TaskData>\n';
 
-        // 2. GENERIERE SEPARATE TLGxxxxx.XML DATEIEN
         let filesToZip = [
             { name: "TASKDATA.XML", content: taskDataXml }
         ];
@@ -994,12 +1009,11 @@
             }
         });
 
-        // 3. PACKE DATEIEN IN EIN STANDARD-ZIP-ARCHIV
         const zipBinary = createZip(filesToZip);
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
         const zipFile = new File([zipBinary], "TASKDATA.ZIP", { type: "application/zip" });
 
-        // NATIVES iOS TEILEN mit vorausgefülltem Zeitprotokoll
+        // NATIVES iOS TEILEN mit Zeitprotokoll
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
             try {
                 const reportText = 
