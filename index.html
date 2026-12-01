@@ -366,4 +366,1946 @@
     <!-- Notfall-Wiederherstellung bei Absturz oder Neuladen -->
     <div id="recovery-box" class="recovery-banner">
         <strong>⚠️ Nicht gespeicherte Schicht gefunden!</strong>
-        <div style="margin-top: 4px;">Es gibt
+        <div style="margin-top: 4px;">Es gibt eine unterbrochene Aufzeichnung vom letzten Einsatz.</div>
+        <div style="display:flex; gap:8px;">
+            <button class="btn-success" onclick="restoreSavedSession()">Wiederherstellen</button>
+            <button class="btn-danger" onclick="discardSavedSession()">Verwerfen</button>
+        </div>
+    </div>
+
+    <!-- 1. Stammdaten-Import -->
+    <h2>1. Stammdaten einlesen</h2>
+    <div class="form-group">
+        <label for="xml-file">TASKDATA.XML hochladen (nur bei Änderungen nötig):</label>
+        <input type="file" id="xml-file" accept=".xml" onchange="loadTaskData(event)">
+    </div>
+
+    <!-- 2. Arbeits-Konfiguration -->
+    <h2>2. Einsatz-Konfiguration</h2>
+
+    <!-- ⚡ Schnellstart: Zuletzt verwendete Kombinationen -->
+    <div id="recent-presets-box" class="presets-box" style="display: none;">
+        <div class="presets-header">
+            <span class="presets-title">⚡ Zuletzt genutzte Kombinationen</span>
+            <span style="font-size: 11px; color: #64748b;">(Tippen zum Laden)</span>
+        </div>
+        <div id="recent-presets-list" class="preset-chip-list">
+            <!-- Dynamische Preset-Chips -->
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="driver-select">Fahrer (WKR):</label>
+        <select id="driver-select">
+            <option value="">-- Fahrer wählen (A–Z) --</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="tractor-select">Traktor (DVC):</label>
+        <select id="tractor-select">
+            <option value="">-- Traktor wählen (A–Z) --</option>
+        </select>
+        <button type="button" class="btn-primary" onclick="connectBluetooth()" style="margin-top: 6px; background-color: #007aff; font-size: 13px; padding: 8px;">📡 Bluetooth-Traktor suchen</button>
+    </div>
+
+    <div class="form-group">
+        <label for="implement-select">Anbaugerät (DVC):</label>
+        <select id="implement-select" onchange="onImplementChanged()">
+            <option value="">-- Anbaugerät wählen (A–Z) --</option>
+        </select>
+    </div>
+
+    <!-- Automatische Arbeitsart- & Breitenanzeige -->
+    <div class="width-highlight">
+        <h3 style="margin-top:0; font-size:14px; color:#2980b9;">⚙️ Geräte-Eigenschaften</h3>
+        <div class="form-group">
+            <label for="task-category">Arbeitsart (Task-Kategorie):</label>
+            <input type="text" id="task-category" value="Bodenbearbeitung" readonly style="background:#e9ecef; font-weight:bold; color:#2c3e50;">
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="working-width">Arbeitsbreite (in Metern):</label>
+            <input type="number" id="working-width" value="3.00" step="0.1" min="0.5">
+        </div>
+    </div>
+
+    <!-- Dynamische Schlag-Auswahl mit Geofencing -->
+    <div class="field-highlight">
+        <h3 style="margin-top:0; font-size:14px; color:#2b8a3e;">🗺️ Schlag-Zuordnung</h3>
+        <div class="form-group" style="margin-bottom: 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="field-select" style="margin-bottom:0;">Aktueller Schlag (PFD):</label>
+                <span id="field-sort-indicator" style="font-size:11px; color:#27ae60; font-weight:bold;">🔤 Alphabetisch (A–Z)</span>
+            </div>
+            <select id="field-select" onchange="onManualFieldChanged()">
+                <option value="">-- Schlag wählen (A–Z) --</option>
+            </select>
+        </div>
+        <div class="geofence-switch-bar">
+            <label for="auto-geofence">
+                <input type="checkbox" id="auto-geofence" checked style="width:auto; margin:0;">
+                🛰️ Automatischer Schlagwechsel (Geofencing)
+            </label>
+            <span class="geofence-badge" id="geofence-badge">Aktiv</span>
+        </div>
+    </div>
+
+    <!-- Dynamische Betriebsmittel-Eingabe mit Kategorie-Filter & alphabetischer Live-Suche -->
+    <div id="product-section" class="input-highlight" style="display: none;">
+        <h3 style="margin-top:0; font-size:14px; color:#e67e22;">💊 Ausbringung dokumentieren</h3>
+
+        <div class="form-group">
+            <label for="product-category-filter">Produkt-Kategorie filtern:</label>
+            <select id="product-category-filter" onchange="onProductCategoryFilterChanged()" style="background:#fffcf0; border-color:#e67e22; font-weight:500;">
+                <option value="ALL">🔍 Alle Kategorien anzeigen</option>
+                <option value="FERTILIZER">🌱 Düngemittel</option>
+                <option value="CROP_PROTECTION">🛡️ Pflanzenschutz</option>
+                <option value="SEEDS">🌾 Saatgut / Sorten</option>
+                <option value="OTHER">📦 Sonstige / Hilfsstoffe</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="product-name" style="margin-bottom:0;">Betriebsmittel / Produkt (PDT):</label>
+                <span id="product-count-badge" style="font-size:11px; color:#b45309; font-weight:bold;">🔤 A–Z Vorschau</span>
+            </div>
+            <input type="text" id="product-name" list="product-list" placeholder="Tippen zum Suchen (A–Z) oder Auswählen..." autocomplete="off">
+            <datalist id="product-list">
+                <!-- Dynamisch gefüllt -->
+            </datalist>
+            <div style="font-size:11px; color:#78350f; margin-top:3px;">
+                💡 <em>Buchstaben eingeben zum Filtern oder Doppelklick für die vollständige alphabetische Liste.</em>
+            </div>
+        </div>
+        <div class="form-row" style="display:flex; gap:10px;">
+            <div class="form-group" style="flex:1;">
+                <label for="product-rate">Aufwandmenge:</label>
+                <input type="number" id="product-rate" placeholder="z.B. 200" step="any">
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label for="product-unit">Einheit:</label>
+                <select id="product-unit">
+                    <option value="kg/ha">kg / ha</option>
+                    <option value="l/ha">l / ha</option>
+                    <option value="Körner/m²">Körner / m²</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🛡️ SPEZIELLE PFLANZENSCHUTZ-DATEN (EC-STADIUM DROPDOWN & GPS-WETTERBEDINGUNGEN) -->
+    <div id="crop-protection-section" class="crop-protection-highlight" style="display: none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+            <h3 style="margin:0; font-size:14px; color:#15803d;">🛡️ Pflanzenschutz-Dokumentation</h3>
+            <span id="weather-badge" style="font-size:11px; font-weight:bold; background:#bbf7d0; color:#166534; padding:2px 8px; border-radius:12px;">🌤️ GPS-Wetter aktiv</span>
+        </div>
+
+        <div class="form-group">
+            <label for="ec-stage">EC-Stadium (BBCH / Pflanzenentwicklung):</label>
+            <select id="ec-stage" onchange="persistCurrentSession()" style="font-weight: 500;">
+                <option value="">-- BBCH-Stadium wählen --</option>
+                <optgroup label="🌱 Keimung & Auflaufen (00–09)">
+                    <option value="EC 00 - Trockener Samen">EC 00 – Trockener Samen</option>
+                    <option value="EC 05 - Keimwurzel ausgetreten">EC 05 – Keimwurzel ausgetreten</option>
+                    <option value="EC 09 - Auflaufen (Koleoptile durchbricht Boden)">EC 09 – Auflaufen</option>
+                </optgroup>
+                <optgroup label="🍃 Blattentwicklung (10–19)">
+                    <option value="EC 10 - Erstes Laubblatt entfaltet">EC 10 – Erstes Laubblatt entfaltet</option>
+                    <option value="EC 12 - 2 Laubblätter entfaltet">EC 12 – 2 Laubblätter entfaltet</option>
+                    <option value="EC 13 - 3 Laubblätter entfaltet">EC 13 – 3 Laubblätter entfaltet</option>
+                    <option value="EC 14 - 4 Laubblätter entfaltet">EC 14 – 4 Laubblätter entfaltet</option>
+                    <option value="EC 19 - 9 oder mehr Laubblätter entfaltet">EC 19 – 9 oder mehr Laubblätter</option>
+                </optgroup>
+                <optgroup label="🌿 Bestockung (20–29)">
+                    <option value="EC 21 - Beginn der Bestockung (1. Nebentrieb)">EC 21 – Beginn der Bestockung</option>
+                    <option value="EC 23 - 3 Nebentriebe gebildet">EC 23 – 3 Nebentriebe gebildet</option>
+                    <option value="EC 25 - Hauptbestockung (Mitte Bestockung)">EC 25 – Hauptbestockung</option>
+                    <option value="EC 29 - Ende der Bestockung">EC 29 – Ende der Bestockung</option>
+                </optgroup>
+                <optgroup label="🌾 Schossen / Längenwachstum (30–39)">
+                    <option value="EC 30 - Beginn Schossen">EC 30 – Beginn Schossen</option>
+                    <option value="EC 31 - 1-Knoten-Stadium (1. Knoten spürbar)">EC 31 – 1-Knoten-Stadium</option>
+                    <option value="EC 32 - 2-Knoten-Stadium (2. Knoten spürbar)">EC 32 – 2-Knoten-Stadium</option>
+                    <option value="EC 37 - Erscheinen Fahnenblatt">EC 37 – Erscheinen Fahnenblatt</option>
+                    <option value="EC 39 - Fahnenblatt voll entwickelt">EC 39 – Fahnenblatt voll entwickelt</option>
+                </optgroup>
+                <optgroup label="🌾 Ähren- / Rispenschwellen & Schieben (40–59)">
+                    <option value="EC 41 - Scheide des Fahnenblatts verlängert sich">EC 41 – Scheide Fahnenblatt verlängert</option>
+                    <option value="EC 45 - Spät-Schwellstadium">EC 45 – Spät-Schwellstadium</option>
+                    <option value="EC 49 - Grannenspitzen sichtbar">EC 49 – Grannenspitzen sichtbar</option>
+                    <option value="EC 51 - Beginn Ährenschieben (Ähre spitzt)">EC 51 – Beginn Ährenschieben</option>
+                    <option value="EC 55 - Mitte Ährenschieben (50% sichtbar)">EC 55 – Mitte Ährenschieben (50%)</option>
+                    <option value="EC 59 - Ähre voll geschoben">EC 59 – Ähre voll geschoben</option>
+                </optgroup>
+                <optgroup label="🌸 Blüte (60–69)">
+                    <option value="EC 61 - Beginn der Blüte (Erste Staubbeutel)">EC 61 – Beginn der Blüte</option>
+                    <option value="EC 65 - Vollblüte (50% der Staubbeutel offen)">EC 65 – Vollblüte</option>
+                    <option value="EC 69 - Ende der Blüte">EC 69 – Ende der Blüte</option>
+                </optgroup>
+                <optgroup label="🌾 Fruchtentwicklung & Reife (70–89)">
+                    <option value="EC 71 - Beginn Kornbildung (Wässrige Reife)">EC 71 – Beginn Kornbildung</option>
+                    <option value="EC 75 - Mittlere Milchreife">EC 75 – Mittlere Milchreife</option>
+                    <option value="EC 77 - Späte Milchreife">EC 77 – Späte Milchreife</option>
+                    <option value="EC 83 - Früh-Teigreife">EC 83 – Früh-Teigreife</option>
+                    <option value="EC 85 - Weichteigreife">EC 85 – Weichteigreife</option>
+                    <option value="EC 87 - Hartteigreife">EC 87 – Hartteigreife</option>
+                    <option value="EC 89 - Vollreife (Korn hart)">EC 89 – Vollreife</option>
+                </optgroup>
+                <optgroup label="🍂 Absterben / Seneszenz (90–99)">
+                    <option value="EC 92 - Überreife (Korn sehr hart)">EC 92 – Überreife</option>
+                    <option value="EC 99 - Erntegut">EC 99 – Erntegut</option>
+                </optgroup>
+            </select>
+            <div style="font-size:11px; color:#15803d; margin-top:2px;">
+                💡 <em>Wähle das aktuelle Entwicklungsstadium aus der nach Wachstumsphasen geordneten Liste.</em>
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="weather-conditions" style="margin-bottom:0;">Wetterbedingungen (Temperatur, Wind, Luftfeuchte):</label>
+                <span id="weather-status-tag" style="font-size:10px; color:#166534; font-weight:bold;">🛰️ Auto-Sync</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <input type="text" id="weather-conditions" placeholder="Wird automatisch per GPS ermittelt oder manuell eingeben..." oninput="onManualWeatherInput()" style="flex:1;">
+                <button type="button" class="btn-primary" onclick="triggerManualWeatherFetch()" style="width:auto; margin-top:0; padding:8px 12px; font-size:13px; white-space:nowrap; background:#059669;">🔄 Wetter laden</button>
+            </div>
+            <div id="weather-warning" style="display:none; font-size:11px; color:#b91c1c; font-weight:bold; margin-top:4px; background:#fee2e2; padding:4px 8px; border-radius:4px;">
+                ⚠️ Windgeschwindigkeit über 18 km/h (5 m/s)! Gesetzliche Abdriftbestimmungen beachten.
+            </div>
+            <div style="font-size:11px; color:#166534; margin-top:3px;">
+                🌤️ <em>Wird bei GPS-Empfang automatisch befüllt oder kann jederzeit von Hand eingegeben werden.</em>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📝 Generelles Fahrer-Notizfeld -->
+    <div class="note-highlight">
+        <h3 style="margin-top:0; font-size:14px; color:#495057;">📝 Fahrer-Notizen & Bemerkungen</h3>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="driver-notes">Hinweise zum Einsatz (z.B. Bodenbeschaffenheit, Störungen, Übergabe):</label>
+            <textarea id="driver-notes" placeholder="Optionale Notizen für das Büro oder die Nachschicht eintragen..." oninput="persistCurrentSession()"></textarea>
+        </div>
+    </div>
+
+    <!-- 3. Tracking-Steuerung -->
+    <h2>3. Dokumentation & GPS</h2>
+    <div class="status-box" id="gps-status">Inaktiv</div>
+    <div class="stats">
+        <div style="grid-column: span 2; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 4px;">⏱️ ZEITPROTOKOLL:</div>
+        <div>Gesamtzeit: <span id="stat-duration" style="font-weight: bold; color: #2c3e50;">00:00:00</span></div>
+        <div>Reine Arbeit: <span id="stat-work-time" style="font-weight: bold; color: #27ae60;">00:00:00</span></div>
+        <div>Pause: <span id="stat-pause-time" style="font-weight: bold; color: #e67e22;">00:00:00</span></div>
+        <div>Rüst/Wartezeit: <span id="stat-setup-time" style="font-weight: bold; color: #9b59b6;">00:00:00</span></div>
+
+        <div style="grid-column: span 2; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 4px; margin-top: 5px;">📊 LEISTUNGSDATEN:</div>
+        <div>Fläche: <span id="stat-area" style="font-weight: bold; color: #27ae60;">0,000 ha</span></div>
+        <div>Distanz: <span id="stat-distance">0 m</span></div>
+        <div>GPS-Punkte: <span id="stat-points">0</span></div>
+        <div style="grid-column: span 2;">Status: <span id="stat-activity" style="color:#2980b9; font-weight:bold;">Bereit</span></div>
+    </div>
+
+    <!-- Tracking Steuerbuttons -->
+    <button id="start-btn" class="btn-success" onclick="startTask()">Arbeit starten</button>
+    <div id="active-controls" style="display:none; gap: 8px; flex-direction: column;">
+        <button id="oled-btn" class="btn-dark" onclick="toggleOledBatterySaver(true)" style="background:#1e272e;">🔋 OLED-Akkuschonmodus (Bildschirm schwarz)</button>
+        <button id="stop-btn" class="btn-danger" onclick="stopTask()">Arbeit beenden & exportieren</button>
+    </div>
+
+    <!-- 🗺️ Interaktive Live-Karte -->
+    <h2>🗺️ Live-Spuraufzeichnung & Schlag</h2>
+    <div id="map"></div>
+</div>
+
+<!-- Modal für Stillstands-Abfrage -->
+<div class="modal" id="state-modal">
+    <div class="modal-content">
+        <h3>⏸️ Bewegung gestoppt</h3>
+        <p>Du stehst still. Was machst du gerade?</p>
+        <button class="modal-btn" style="background:#e67e22;" onclick="setManualState('Pause')">Pause / Erholung</button>
+        <button class="modal-btn" style="background:#f1c40f;" onclick="setManualState('Wartezeit')">Wartezeit (z.B. am Vorgewende)</button>
+        <button class="modal-btn" style="background:#9b59b6;" onclick="setManualState('Rüstzeit')">Rüstzeit (z.B. Befüllen)</button>
+        <button class="modal-btn" style="background:#2ecc71;" onclick="setManualState('Arbeit')">Arbeit fortgesetzt</button>
+    </div>
+</div>
+
+<script>
+    // Globaler Error-Abfänger für Mobilgeräte
+    window.onerror = function(message, source, lineno, colno, error) {
+        console.error("Systemfehler im Script:", message, "in Zeile", lineno);
+        return false;
+    };
+
+    // Globale Tracking-Variablen
+    let watchId = null;
+    let timerInterval = null;
+
+    // ⏱️ Timestamp-basierte Zeitrechnung
+    let startTimestamp = null;
+    let accumulatedWorkMs = 0;
+    let accumulatedPauseMs = 0;
+    let accumulatedSetupMs = 0;
+    let lastStateChangeTimestamp = null;
+    let currentActivityState = "Bereit";
+
+    let routePoints = [];
+    let stateLogs = [];
+    let fieldLogs = [];
+    let totalDistanceMeters = 0;
+    let calculatedAreaSqm = 0;
+    let lastPosition = null;
+    let stillAnchor = null;
+    let stillstandTimer = null;
+    let startTimeIso = "";
+    let endTimeIso = "";
+
+    const STILLSTAND_SCHWELLE_METER = 2.5;
+    const STILLSTAND_ZEIT_MS = 45000;
+
+    let implementWidths = {};
+    let productMap = {};
+    let productListCache = [];
+    let productGroupsMap = {};
+    let originalMasterDataXml = "";
+
+    // Wetter-Status & Manuelle Übersteuerung
+    let lastWeatherFetchTime = 0;
+    let userModifiedWeather = false;
+
+    // Geofencing-Strukturen
+    let fieldBoundaries = {};
+    let fieldLookup = {};
+
+    // Live-Karten Variablen
+    let map = null;
+    let mapMarker = null;
+    let mapPolyline = null;
+    let activeMapPolygons = [];
+
+    // Wake Lock & Audio Keep-Alive
+    let wakeLockSentinel = null;
+    let audioKeepAliveContext = null;
+
+    // Einheitliche deutsche A–Z Sortierung inklusive Umlaute und natürlicher Zahlenfolge
+    function alphabetSort(a, b, key = "name") {
+        const textA = (key ? a[key] : a) || "";
+        const textB = (key ? b[key] : b) || "";
+        return textA.localeCompare(textB, 'de', { numeric: true, sensitivity: 'base' });
+    }
+
+    // Initialisierung beim Laden
+    window.onload = function() {
+        initMap();
+        initGeofenceToggle();
+        checkRecoverySession();
+
+        const cachedXml = localStorage.getItem("savedTaskData");
+        if (cachedXml) {
+            console.log("Stammdaten aus dem lokalen Cache geladen.");
+            parseAndPopulateXML(cachedXml, true);
+        }
+
+        renderRecentPresets();
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible" && watchId !== null) {
+                updateTimers();
+                reacquireWakeLock();
+            }
+        });
+    };
+
+    function initGeofenceToggle() {
+        const toggle = document.getElementById("auto-geofence");
+        const badge = document.getElementById("geofence-badge");
+        if (toggle && badge) {
+            toggle.addEventListener("change", () => {
+                if (toggle.checked) {
+                    badge.innerText = "Aktiv";
+                    badge.style.background = "#2b8a3e";
+                } else {
+                    badge.innerText = "Aus";
+                    badge.style.background = "#7f8c8d";
+                }
+            });
+        }
+    }
+
+    let toastTimeout = null;
+    function showDriverToast(message, bgColor = "#2c3e50") {
+        const toast = document.getElementById("toast-banner");
+        if (!toast) return;
+        toast.innerText = message;
+        toast.style.backgroundColor = bgColor;
+        toast.style.display = "block";
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+            toast.style.display = "none";
+        }, 4000);
+    }
+
+    // ==========================================
+    // 🌤️ GPS-WETTERBEDINGUNGEN & METEOROLOGIE (Open-Meteo API)
+    // ==========================================
+    function getWeatherDescription(code) {
+        const codes = {
+            0: "Klar / Sonnig",
+            1: "Leicht bewölkt",
+            2: "Teilweise bewölkt",
+            3: "Bedeckt",
+            45: "Nebel",
+            48: "Raureifnebel",
+            51: "Leichter Nieselregen",
+            53: "Mäßiger Nieselregen",
+            55: "Dichter Nieselregen",
+            61: "Leichter Regen",
+            63: "Mäßiger Regen",
+            65: "Starker Regen",
+            71: "Leichter Schneefall",
+            80: "Regenschauer",
+            95: "Gewitter"
+        };
+        return codes[code] || "Heiter";
+    }
+
+    function getWindDirectionText(deg) {
+        if (deg === undefined || deg === null) return "";
+        const directions = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+        return directions[Math.round(deg / 45) % 8];
+    }
+
+    function onManualWeatherInput() {
+        userModifiedWeather = true;
+        const tag = document.getElementById("weather-status-tag");
+        if (tag) tag.innerText = "✏️ Manuell";
+        persistCurrentSession();
+    }
+
+    async function fetchWeatherForLocation(lat, lon, auto = false) {
+        if (!lat || !lon) return;
+        if (userModifiedWeather && auto) return;
+
+        const now = Date.now();
+        if (auto && (now - lastWeatherFetchTime < 600000)) return;
+
+        const weatherStatusTag = document.getElementById("weather-status-tag");
+        if (weatherStatusTag && !userModifiedWeather) weatherStatusTag.innerText = "⏳ Lädt...";
+
+        try {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("Wetterdienst antwortet nicht");
+            const data = await res.json();
+            const cur = data.current;
+
+            if (cur) {
+                lastWeatherFetchTime = now;
+                const temp = cur.temperature_2m;
+                const wind = cur.wind_speed_10m;
+                const windDir = cur.wind_direction_10m;
+                const humidity = cur.relative_humidity_2m;
+                const weatherDesc = getWeatherDescription(cur.weather_code);
+                const windDirText = getWindDirectionText(windDir);
+
+                const weatherString = `${weatherDesc}, ${temp}°C, Wind ${wind} km/h (${windDirText}), ${humidity}% LF`;
+
+                const weatherInput = document.getElementById("weather-conditions");
+                if (weatherInput && (!weatherInput.value || auto || !userModifiedWeather)) {
+                    weatherInput.value = weatherString;
+                    persistCurrentSession();
+                }
+
+                const badge = document.getElementById("weather-badge");
+                if (badge) {
+                    badge.innerText = `🌤️ ${temp}°C | 💨 ${wind} km/h ${windDirText}`;
+                }
+
+                const warningBox = document.getElementById("weather-warning");
+                if (warningBox) {
+                    if (wind > 18) {
+                        warningBox.style.display = "block";
+                        warningBox.innerText = `⚠️ Wind ${wind} km/h (> 5 m/s): Abdrift-Auflagen & Pufferzonen beachten!`;
+                    } else {
+                        warningBox.style.display = "none";
+                    }
+                }
+
+                if (weatherStatusTag && !userModifiedWeather) weatherStatusTag.innerText = "✅ GPS-Sync aktiv";
+                if (!auto) {
+                    userModifiedWeather = false;
+                    showDriverToast(`🌤️ Wetterdaten aktualisiert: ${temp}°C, ${wind} km/h Wind`, "#16a34a");
+                }
+            }
+        } catch (err) {
+            console.warn("Wetterabruf fehlgeschlagen:", err);
+            if (weatherStatusTag && !userModifiedWeather) weatherStatusTag.innerText = "⚠️ Offline";
+            if (!auto) showDriverToast("Wetter-Abruf fehlgeschlagen: Gerät offline?", "#e67e22");
+        }
+    }
+
+    function triggerManualWeatherFetch() {
+        if (lastPosition) {
+            fetchWeatherForLocation(lastPosition.lat, lastPosition.lon, false);
+        } else if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (p) => fetchWeatherForLocation(p.coords.latitude, p.coords.longitude, false),
+                (err) => showDriverToast("Keine GPS-Position für Wetterabruf verfügbar", "#e67e22")
+            );
+        } else {
+            showDriverToast("GPS nicht verfügbar", "#e67e22");
+        }
+    }
+
+    // ==========================================
+    // ⚡ MANAGEMENT DER LETZTEN 3 KOMBINATIONEN
+    // ==========================================
+    function getRecentPresets() {
+        try {
+            const raw = localStorage.getItem("agriRecentPresets");
+            return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+            console.warn("Konnte Presets nicht laden:", e);
+            return [];
+        }
+    }
+
+    function saveCurrentAsPreset() {
+        const driverSel = document.getElementById("driver-select");
+        const tractorSel = document.getElementById("tractor-select");
+        const implSel = document.getElementById("implement-select");
+
+        const driverId = driverSel ? driverSel.value : "";
+        const driverName = driverSel && driverSel.selectedIndex >= 0 ? driverSel.options[driverSel.selectedIndex].text : "";
+
+        const tractorId = tractorSel ? tractorSel.value : "";
+        const tractorName = tractorSel && tractorSel.selectedIndex >= 0 ? tractorSel.options[tractorSel.selectedIndex].text : "";
+
+        const implId = implSel ? implSel.value : "";
+        const implName = implSel && implSel.selectedIndex >= 0 ? implSel.options[implSel.selectedIndex].text : "";
+
+        if (!tractorId && !implId) return;
+
+        const workingWidth = document.getElementById("working-width")?.value || "3.00";
+        const taskCategory = document.getElementById("task-category")?.value || "Bodenbearbeitung";
+        const productName = document.getElementById("product-name")?.value?.trim() || "";
+        const productRate = document.getElementById("product-rate")?.value?.trim() || "";
+        const productUnit = document.getElementById("product-unit")?.value || "kg/ha";
+        const productCatFilter = document.getElementById("product-category-filter")?.value || "ALL";
+
+        const ecStage = document.getElementById("ec-stage")?.value?.trim() || "";
+        const weatherConditions = document.getElementById("weather-conditions")?.value?.trim() || "";
+
+        const newPreset = {
+            driverId,
+            driverName: driverName.replace(/^--.*--$/, "").trim(),
+            tractorId,
+            tractorName: tractorName.replace(/^--.*--$/, "").trim(),
+            implId,
+            implName: implName.replace(/^--.*--$/, "").trim(),
+            workingWidth,
+            taskCategory,
+            productName,
+            productRate,
+            productUnit,
+            productCategoryFilter: productCatFilter,
+            ecStage,
+            weatherConditions
+        };
+
+        let presets = getRecentPresets();
+
+        presets = presets.filter(p => !(
+            p.tractorId === newPreset.tractorId &&
+            p.implId === newPreset.implId &&
+            p.driverId === newPreset.driverId &&
+            p.productName === newPreset.productName
+        ));
+
+        presets.unshift(newPreset);
+
+        if (presets.length > 3) {
+            presets = presets.slice(0, 3);
+        }
+
+        try {
+            localStorage.setItem("agriRecentPresets", JSON.stringify(presets));
+        } catch (e) {
+            console.warn("Fehler beim Speichern der Presets:", e);
+        }
+
+        renderRecentPresets();
+    }
+
+    function renderRecentPresets() {
+        const box = document.getElementById("recent-presets-box");
+        const list = document.getElementById("recent-presets-list");
+        if (!box || !list) return;
+
+        const presets = getRecentPresets();
+        if (!presets || presets.length === 0) {
+            box.style.display = "none";
+            return;
+        }
+
+        list.innerHTML = "";
+        presets.forEach((p, idx) => {
+            const chip = document.createElement("div");
+            chip.className = "preset-chip";
+            chip.onclick = () => applyPreset(idx);
+
+            const tractorDisp = p.tractorName || "Traktor";
+            const implDisp = p.implName || "Gerät";
+            const driverDisp = p.driverName || "Fahrer nicht gewählt";
+
+            let productBadge = "";
+            if (p.productName) {
+                const rateText = p.productRate ? ` (${p.productRate} ${p.productUnit})` : "";
+                productBadge = `<span class="preset-tag product">💊 ${p.productName}${rateText}</span>`;
+            }
+
+            let psmBadge = "";
+            if (p.taskCategory === "Pflanzenschutz" && p.ecStage) {
+                psmBadge = `<span class="preset-tag psm">🛡️ ${p.ecStage}</span>`;
+            }
+
+            chip.innerHTML = `
+                <div class="preset-main">
+                    🚜 <span>${tractorDisp}</span> + <span>${implDisp}</span>
+                </div>
+                <div class="preset-sub">
+                    <span class="preset-tag">👤 ${driverDisp}</span>
+                    <span class="preset-tag">📐 ${p.workingWidth} m</span>
+                    ${productBadge}
+                    ${psmBadge}
+                </div>
+            `;
+            list.appendChild(chip);
+        });
+
+        box.style.display = "block";
+    }
+
+    function setEcStageSelectValue(val) {
+        const ecSelect = document.getElementById("ec-stage");
+        if (!ecSelect || !val) return;
+
+        let found = Array.from(ecSelect.options).some(o => o.value === val);
+        if (!found) {
+            const customOpt = document.createElement("option");
+            customOpt.value = val;
+            customOpt.text = val;
+            ecSelect.appendChild(customOpt);
+        }
+        ecSelect.value = val;
+    }
+
+    function applyPreset(index) {
+        const presets = getRecentPresets();
+        const p = presets[index];
+        if (!p) return;
+
+        const driverSel = document.getElementById("driver-select");
+        if (driverSel && p.driverId) {
+            driverSel.value = p.driverId;
+        }
+
+        const tractorSel = document.getElementById("tractor-select");
+        if (tractorSel && p.tractorId) {
+            tractorSel.value = p.tractorId;
+        }
+
+        const implSel = document.getElementById("implement-select");
+        if (implSel && p.implId) {
+            implSel.value = p.implId;
+            onImplementChanged();
+        }
+
+        if (p.workingWidth) {
+            const widthField = document.getElementById("working-width");
+            if (widthField) widthField.value = p.workingWidth;
+        }
+
+        const prodCatFilter = document.getElementById("product-category-filter");
+        if (prodCatFilter && p.productCategoryFilter) {
+            prodCatFilter.value = p.productCategoryFilter;
+            populateProductDatalist(p.productCategoryFilter);
+        }
+
+        const prodNameInput = document.getElementById("product-name");
+        const prodRateInput = document.getElementById("product-rate");
+        const prodUnitSelect = document.getElementById("product-unit");
+
+        if (p.productName) {
+            if (prodNameInput) prodNameInput.value = p.productName;
+            if (prodRateInput) prodRateInput.value = p.productRate || "";
+            if (prodUnitSelect && p.productUnit) prodUnitSelect.value = p.productUnit;
+            const prodSec = document.getElementById("product-section");
+            if (prodSec) prodSec.style.display = "block";
+        } else {
+            if (prodNameInput) prodNameInput.value = "";
+            if (prodRateInput) prodRateInput.value = "";
+        }
+
+        if (p.ecStage) {
+            setEcStageSelectValue(p.ecStage);
+        }
+
+        if (p.weatherConditions) {
+            const weatherInput = document.getElementById("weather-conditions");
+            if (weatherInput) weatherInput.value = p.weatherConditions;
+        }
+
+        showDriverToast(`⚡ Kombination geladen: ${p.tractorName || 'Traktor'} + ${p.implName || 'Gerät'}`, "#2980b9");
+    }
+
+    function toggleOledBatterySaver(enable) {
+        const curtain = document.getElementById("oled-curtain");
+        if (!curtain) return;
+        curtain.style.display = enable ? "flex" : "none";
+        if (enable) {
+            showDriverToast("🔋 OLED-Schonmodus aktiv: 2x tippen zum Beenden", "#1e272e");
+        }
+    }
+
+    async function requestWakeLock() {
+        try {
+            if ('wakeLock' in navigator) {
+                wakeLockSentinel = await navigator.wakeLock.request('screen');
+                wakeLockSentinel.addEventListener('release', () => {});
+            }
+        } catch (err) {
+            console.warn("Wake Lock nicht verfügbar:", err.message);
+        }
+    }
+
+    async function reacquireWakeLock() {
+        if (watchId !== null && (!wakeLockSentinel || wakeLockSentinel.released)) {
+            await requestWakeLock();
+        }
+    }
+
+    function startSilentAudioKeepAlive() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+                audioKeepAliveContext = new AudioContext();
+                const osc = audioKeepAliveContext.createOscillator();
+                const gain = audioKeepAliveContext.createGain();
+                gain.gain.value = 0.00001;
+                osc.connect(gain);
+                gain.connect(audioKeepAliveContext.destination);
+                osc.start();
+            }
+        } catch (e) {
+            console.log("Silent Audio nicht initialisierbar:", e);
+        }
+    }
+
+    function stopSilentAudioKeepAlive() {
+        if (audioKeepAliveContext) {
+            try { audioKeepAliveContext.close(); } catch(e) {}
+            audioKeepAliveContext = null;
+        }
+    }
+
+    // 💾 Automatischer Crash-Schutz
+    function persistCurrentSession() {
+        const driverNotes = document.getElementById("driver-notes")?.value || "";
+        const ecStage = document.getElementById("ec-stage")?.value || "";
+        const weatherConditions = document.getElementById("weather-conditions")?.value || "";
+
+        if (!startTimestamp) {
+            try {
+                localStorage.setItem("agriDraftNotes", driverNotes);
+                localStorage.setItem("agriDraftEcStage", ecStage);
+                localStorage.setItem("agriDraftWeather", weatherConditions);
+            } catch(e){}
+            return;
+        }
+
+        const sessionData = {
+            startTimestamp,
+            startTimeIso,
+            accumulatedWorkMs,
+            accumulatedPauseMs,
+            accumulatedSetupMs,
+            lastStateChangeTimestamp,
+            currentActivityState,
+            totalDistanceMeters,
+            calculatedAreaSqm,
+            fieldLogs,
+            stateLogs,
+            routePoints,
+            selectedField: document.getElementById("field-select")?.value || "",
+            driver: document.getElementById("driver-select")?.value || "",
+            tractor: document.getElementById("tractor-select")?.value || "",
+            implement: document.getElementById("implement-select")?.value || "",
+            driverNotes: driverNotes,
+            ecStage: ecStage,
+            weatherConditions: weatherConditions,
+            userModifiedWeather: userModifiedWeather
+        };
+        try {
+            localStorage.setItem("activeTrackingSession", JSON.stringify(sessionData));
+        } catch (err) {
+            console.warn("Konnte Session nicht vollständig speichern:", err);
+        }
+    }
+
+    function clearPersistedSession() {
+        localStorage.removeItem("activeTrackingSession");
+    }
+
+    function checkRecoverySession() {
+        const saved = localStorage.getItem("activeTrackingSession");
+        if (saved) {
+            document.getElementById("recovery-box").style.display = "block";
+        } else {
+            const draft = localStorage.getItem("agriDraftNotes");
+            if (draft && document.getElementById("driver-notes")) {
+                document.getElementById("driver-notes").value = draft;
+            }
+            const draftEc = localStorage.getItem("agriDraftEcStage");
+            if (draftEc) {
+                setEcStageSelectValue(draftEc);
+            }
+            const draftWeather = localStorage.getItem("agriDraftWeather");
+            if (draftWeather && document.getElementById("weather-conditions")) {
+                document.getElementById("weather-conditions").value = draftWeather;
+                userModifiedWeather = true;
+                const tag = document.getElementById("weather-status-tag");
+                if (tag) tag.innerText = "✏️ Manuell";
+            }
+        }
+    }
+
+    function discardSavedSession() {
+        clearPersistedSession();
+        document.getElementById("recovery-box").style.display = "none";
+    }
+
+    function restoreSavedSession() {
+        try {
+            const data = JSON.parse(localStorage.getItem("activeTrackingSession"));
+            if (!data) return;
+
+            startTimestamp = data.startTimestamp;
+            startTimeIso = data.startTimeIso;
+            accumulatedWorkMs = data.accumulatedWorkMs;
+            accumulatedPauseMs = data.accumulatedPauseMs;
+            accumulatedSetupMs = data.accumulatedSetupMs;
+            lastStateChangeTimestamp = Date.now();
+            currentActivityState = data.currentActivityState;
+            totalDistanceMeters = data.totalDistanceMeters;
+            calculatedAreaSqm = data.calculatedAreaSqm;
+            fieldLogs = data.fieldLogs || [];
+            stateLogs = data.stateLogs || [];
+            routePoints = data.routePoints || [];
+            userModifiedWeather = data.userModifiedWeather || false;
+
+            if (data.selectedField) document.getElementById("field-select").value = data.selectedField;
+            if (data.driver) document.getElementById("driver-select").value = data.driver;
+            if (data.tractor) document.getElementById("tractor-select").value = data.tractor;
+            if (data.implement) {
+                document.getElementById("implement-select").value = data.implement;
+                onImplementChanged();
+            }
+            if (data.driverNotes && document.getElementById("driver-notes")) {
+                document.getElementById("driver-notes").value = data.driverNotes;
+            }
+            if (data.ecStage) {
+                setEcStageSelectValue(data.ecStage);
+            }
+            if (data.weatherConditions && document.getElementById("weather-conditions")) {
+                document.getElementById("weather-conditions").value = data.weatherConditions;
+                if (userModifiedWeather) {
+                    const tag = document.getElementById("weather-status-tag");
+                    if (tag) tag.innerText = "✏️ Manuell";
+                }
+            }
+
+            document.getElementById("recovery-box").style.display = "none";
+            startTask(true);
+            showDriverToast("Schicht erfolgreich wiederhergestellt!", "#27ae60");
+        } catch (e) {
+            alert("Wiederherstellung fehlgeschlagen: " + e.message);
+            discardSavedSession();
+        }
+    }
+
+    // Live-Karte initialisieren
+    function initMap() {
+        map = L.map('map').setView([53.9, 12.3], 13);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS'
+        }).addTo(map);
+
+        mapPolyline = L.polyline([], {color: '#70b224', weight: 5, opacity: 0.85}).addTo(map);
+
+        const claasTractorSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="45" height="45">
+            <rect x="220" y="100" width="130" height="120" rx="15" fill="#ffffff" stroke="#2c3e50" stroke-width="15"/>
+            <rect x="240" y="120" width="90" height="80" rx="5" fill="#495057" />
+            <rect x="190" y="70" width="12" height="150" fill="#adb5bd" />
+            <path d="M100 220 L370 220 L370 320 L100 320 Z" fill="#70b224" stroke="#2c3e50" stroke-width="15" stroke-linejoin="round" />
+            <circle cx="320" cy="340" r="75" fill="#212529" stroke="#2c3e50" stroke-width="8" />
+            <circle cx="320" cy="340" r="40" fill="#df2020" />
+            <circle cx="320" cy="340" r="15" fill="#f8f9fa" />
+            <circle cx="150" cy="360" r="55" fill="#212529" stroke="#2c3e50" stroke-width="8" />
+            <circle cx="150" cy="360" r="28" fill="#df2020" />
+            <circle cx="150" cy="360" r="10" fill="#f8f9fa" />
+        </svg>`;
+
+        const claasIcon = L.divIcon({
+            html: claasTractorSvg,
+            className: 'claas-tractor-marker',
+            iconSize: [45, 45],
+            iconAnchor: [22, 22]
+        });
+
+        mapMarker = L.marker([53.9, 12.3], {icon: claasIcon}).addTo(map).bindPopup("Mein CLAAS Traktor");
+    }
+
+    function getQueryParam(param) {
+        const urlParams = new URLSearchParams(window.location.search);
+        return urlParams.get(param);
+    }
+
+    function onImplementChanged() {
+        const select = document.getElementById("implement-select");
+        if (!select || select.selectedIndex === -1) return;
+        const selectedId = select.value;
+        const selectedText = select.options[select.selectedIndex].text;
+        const selectedTextLower = selectedText.toLowerCase();
+        const categoryField = document.getElementById("task-category");
+        const categoryFilter = document.getElementById("product-category-filter");
+
+        const isPflanzenschutz = selectedTextLower.includes("spritze") || selectedTextLower.includes("leeb") || selectedTextLower.includes("feldspritze") || selectedTextLower.includes("crop sprayer") || selectedTextLower.includes("ux");
+
+        if (isPflanzenschutz) {
+            categoryField.value = "Pflanzenschutz";
+            if (categoryFilter) {
+                categoryFilter.value = "CROP_PROTECTION";
+                populateProductDatalist("CROP_PROTECTION");
+            }
+        } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts") || selectedTextLower.includes("fertilizer")) {
+            categoryField.value = "Düngung";
+            if (categoryFilter) {
+                categoryFilter.value = "FERTILIZER";
+                populateProductDatalist("FERTILIZER");
+            }
+        } else if (selectedTextLower.includes("drill") || selectedTextLower.includes("sämaschine") || selectedTextLower.includes("precea") || selectedTextLower.includes("cirrus") || selectedTextLower.includes("solitär")) {
+            categoryField.value = "Aussaat";
+            if (categoryFilter) {
+                categoryFilter.value = "SEEDS";
+                populateProductDatalist("SEEDS");
+            }
+        } else if (selectedTextLower.includes("lexion") || selectedTextLower.includes("jaguar") || selectedTextLower.includes("rexor")) {
+            categoryField.value = "Ernte";
+            if (categoryFilter) {
+                categoryFilter.value = "ALL";
+                populateProductDatalist("ALL");
+            }
+        } else {
+            categoryField.value = "Bodenbearbeitung";
+            if (categoryFilter) {
+                categoryFilter.value = "ALL";
+                populateProductDatalist("ALL");
+            }
+        }
+
+        if (implementWidths[selectedId]) {
+            document.getElementById("working-width").value = implementWidths[selectedId];
+        } else {
+            const match = selectedText.match(/(\d+[\\.,]?\d*)\s*m\b/i);
+            if (match) {
+                const widthValue = match[1].replace(',', '.');
+                document.getElementById("working-width").value = parseFloat(widthValue).toFixed(2);
+            } else {
+                if (categoryField.value === "Pflanzenschutz") document.getElementById("working-width").value = "21.00";
+                else if (categoryField.value === "Düngung") document.getElementById("working-width").value = "24.00";
+                else if (categoryField.value === "Aussaat") document.getElementById("working-width").value = "3.00";
+                else document.getElementById("working-width").value = "3.00";
+            }
+        }
+
+        const productSection = document.getElementById("product-section");
+        const cropProtSection = document.getElementById("crop-protection-section");
+
+        if (categoryField.value === "Pflanzenschutz" || categoryField.value === "Düngung" || categoryField.value === "Aussaat") {
+            productSection.style.display = "block";
+        } else {
+            productSection.style.display = "none";
+        }
+
+        if (categoryField.value === "Pflanzenschutz") {
+            cropProtSection.style.display = "block";
+            if (lastPosition) {
+                fetchWeatherForLocation(lastPosition.lat, lastPosition.lon, true);
+            }
+        } else {
+            cropProtSection.style.display = "none";
+        }
+    }
+
+    // ==========================================
+    // 🏷️ KATEGORIE-FILTER FÜR BETRIEBSMITTEL
+    // ==========================================
+    function determineProductCategory(pdtElement, name) {
+        const pgpRef = pdtElement.getAttribute("C");
+        if (pgpRef && productGroupsMap[pgpRef]) {
+            const groupName = productGroupsMap[pgpRef].toLowerCase();
+            if (groupName.includes("düng") || groupName.includes("fertiliz")) return "FERTILIZER";
+            if (groupName.includes("pflanz") || groupName.includes("schutz") || groupName.includes("pest") || groupName.includes("herbi") || groupName.includes("fungi")) return "CROP_PROTECTION";
+            if (groupName.includes("saat") || groupName.includes("seed") || groupName.includes("sorte")) return "SEEDS";
+        }
+
+        const lower = name.toLowerCase();
+        if (lower.includes("dünger") || lower.includes("harnstoff") || lower.includes("kas") || lower.includes("dap") || lower.includes("npk") || lower.includes("kalk") || lower.includes("kali") || lower.includes("phosphat") || lower.includes("gülle") || lower.includes("stickstoff")) {
+            return "FERTILIZER";
+        }
+        if (lower.includes("herbizid") || lower.includes("fungizid") || lower.includes("insektizid") || lower.includes("beize") || lower.includes("glyphos") || lower.includes("roundup") || lower.includes("adengo") || lower.includes("prosaro") || lower.includes("spritz") || lower.includes("caramba") || lower.includes("input")) {
+            return "CROP_PROTECTION";
+        }
+        if (lower.includes("weizen") || lower.includes("gerste") || lower.includes("raps") || lower.includes("mais") || lower.includes("roggen") || lower.includes("hafer") || lower.includes("saat") || lower.includes("sorte") || lower.includes("erbse") || lower.includes("soja") || lower.includes("klee")) {
+            return "SEEDS";
+        }
+
+        return "OTHER";
+    }
+
+    function onProductCategoryFilterChanged() {
+        const filterVal = document.getElementById("product-category-filter")?.value || "ALL";
+        populateProductDatalist(filterVal);
+    }
+
+    function populateProductDatalist(categoryFilter = "ALL") {
+        const productList = document.getElementById("product-list");
+        const countBadge = document.getElementById("product-count-badge");
+        if (!productList) return;
+
+        productList.innerHTML = "";
+
+        const filtered = productListCache.filter(item => {
+            if (categoryFilter === "ALL") return true;
+            return item.category === categoryFilter;
+        });
+
+        filtered.forEach(prod => {
+            const opt = document.createElement("option");
+            opt.value = prod.name;
+            let icon = "📦";
+            if (prod.category === "FERTILIZER") icon = "🌱 Dünger";
+            else if (prod.category === "CROP_PROTECTION") icon = "🛡️ PSM";
+            else if (prod.category === "SEEDS") icon = "🌾 Saat";
+            opt.label = `${icon} | ${prod.name}`;
+            productList.appendChild(opt);
+        });
+
+        if (countBadge) {
+            const catName = {
+                "ALL": "Alle",
+                "FERTILIZER": "Dünger",
+                "CROP_PROTECTION": "Pflanzenschutz",
+                "SEEDS": "Saatgut",
+                "OTHER": "Sonstige"
+            }[categoryFilter] || "Gefiltert";
+
+            countBadge.innerText = `🔤 ${filtered.length} ${catName} (A–Z)`;
+        }
+    }
+
+    function onManualFieldChanged() {
+        const select = document.getElementById("field-select");
+        if (!select || select.selectedIndex === -1) return;
+        const selectedId = select.value;
+        const selectedText = select.options[select.selectedIndex].text;
+
+        const sortIndicator = document.getElementById("field-sort-indicator");
+        if (sortIndicator) {
+            sortIndicator.innerText = selectedId ? "👤 Manuell gewählt" : "🔤 Alphabetisch (A–Z)";
+        }
+
+        if (watchId !== null && selectedId) {
+            const timestamp = new Date().toISOString();
+            fieldLogs.push({ fieldId: selectedId, fieldName: selectedText, time: timestamp });
+            showDriverToast(`📍 Manueller Wechsel: ${selectedText}`, "#2980b9");
+            persistCurrentSession();
+        }
+        drawFieldBoundary(selectedId);
+    }
+
+    // ==========================================
+    // 🌐 GEOFENCING / RAYCASTING ALGORITHMUS
+    // ==========================================
+    function computePolygonBounds(points) {
+        let minLat = Infinity, maxLat = -Infinity;
+        let minLon = Infinity, maxLon = -Infinity;
+        for (let i = 0; i < points.length; i++) {
+            const p = points[i];
+            if (p.lat < minLat) minLat = p.lat;
+            if (p.lat > maxLat) maxLat = p.lat;
+            if (p.lon < minLon) minLon = p.lon;
+            if (p.lon > maxLon) maxLon = p.lon;
+        }
+        return { minLat, maxLat, minLon, maxLon };
+    }
+
+    function isPointInPolygon(point, polygon) {
+        let x = point.lon, y = point.lat;
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            let xi = polygon[i].lon, yi = polygon[i].lat;
+            let xj = polygon[j].lon, yj = polygon[j].lat;
+            let intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+            if (intersect) inside = !inside;
+        }
+        return inside;
+    }
+
+    function detectFieldByPosition(lat, lon) {
+        const pt = { lat, lon };
+        for (const fieldId in fieldBoundaries) {
+            const field = fieldBoundaries[fieldId];
+            if (!field || !field.polygons || field.polygons.length === 0) continue;
+
+            for (let i = 0; i < field.polygons.length; i++) {
+                const poly = field.polygons[i];
+                const b = field.bounds[i];
+
+                if (b && (lat < b.minLat || lat > b.maxLat || lon < b.minLon || lon > b.maxLon)) {
+                    continue;
+                }
+
+                if (poly.length >= 3 && isPointInPolygon(pt, poly)) {
+                    return fieldId;
+                }
+            }
+        }
+        return null;
+    }
+
+    function handleGeofencing(lat, lon) {
+        const autoGeofenceEnabled = document.getElementById("auto-geofence")?.checked;
+        if (!autoGeofenceEnabled) return;
+
+        const detectedId = detectFieldByPosition(lat, lon);
+        const sortIndicator = document.getElementById("field-sort-indicator");
+
+        if (!detectedId) {
+            if (sortIndicator) {
+                sortIndicator.innerText = "🔤 Alphabetisch (A–Z)";
+            }
+            return;
+        }
+
+        const fieldSelect = document.getElementById("field-select");
+        const currentFieldId = fieldSelect ? fieldSelect.value : "";
+
+        if (detectedId !== currentFieldId) {
+            const fieldName = fieldLookup[detectedId] || `Schlag ${detectedId}`;
+
+            if (fieldSelect) {
+                fieldSelect.value = detectedId;
+            }
+
+            if (sortIndicator) {
+                sortIndicator.innerText = `🛰️ GPS: ${fieldName.split(' ')[0]}`;
+            }
+
+            drawFieldBoundary(detectedId);
+
+            if (watchId !== null) {
+                const timestamp = new Date().toISOString();
+                fieldLogs.push({ fieldId: detectedId, fieldName: fieldName, time: timestamp });
+                showDriverToast(`🌾 Auto-Schlagwechsel: ${fieldName}`, "#27ae60");
+                persistCurrentSession();
+            }
+        }
+    }
+
+    function drawFieldBoundary(fieldId) {
+        activeMapPolygons.forEach(p => map.removeLayer(p));
+        activeMapPolygons = [];
+
+        if (!fieldId || !fieldBoundaries[fieldId] || !fieldBoundaries[fieldId].polygons) {
+            return;
+        }
+
+        const polygons = fieldBoundaries[fieldId].polygons;
+        let leafletCoords = [];
+        polygons.forEach(polygon => {
+            const polyCoords = polygon.map(pt => [pt.lat, pt.lon]);
+            leafletCoords.push(polyCoords);
+            const mapPolygon = L.polygon(polyCoords, {
+                color: '#2980b9',
+                fillColor: '#f1c40f',
+                fillOpacity: 0.35,
+                weight: 3
+            }).addTo(map);
+            activeMapPolygons.push(mapPolygon);
+        });
+
+        if (leafletCoords.length > 0 && map && leafletCoords[0].length > 0) {
+            const tempBounds = L.polygon(leafletCoords[0]).getBounds();
+            for (let i = 1; i < leafletCoords.length; i++) {
+                tempBounds.extend(L.polygon(leafletCoords[i]).getBounds());
+            }
+            map.fitBounds(tempBounds);
+        }
+    }
+
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a =
+            Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+
+    function formatTime(totalSeconds) {
+        const h = Math.floor(totalSeconds / 3600);
+        const m = Math.floor((totalSeconds % 3600) / 60);
+        const s = totalSeconds % 60;
+        return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
+    }
+
+    function updateTimers() {
+        if (!startTimestamp) return;
+        const now = Date.now();
+        const deltaMs = now - lastStateChangeTimestamp;
+
+        let curWorkMs = accumulatedWorkMs;
+        let curPauseMs = accumulatedPauseMs;
+        let curSetupMs = accumulatedSetupMs;
+
+        if (currentActivityState === "Arbeit") curWorkMs += deltaMs;
+        else if (currentActivityState === "Pause") curPauseMs += deltaMs;
+        else if (currentActivityState === "Rüstzeit" || currentActivityState === "Wartezeit") curSetupMs += deltaMs;
+
+        const totalSec = Math.floor((now - startTimestamp) / 1000);
+        const workSec = Math.floor(curWorkMs / 1000);
+        const pauseSec = Math.floor(curPauseMs / 1000);
+        const setupSec = Math.floor(curSetupMs / 1000);
+
+        document.getElementById("stat-duration").innerText = formatTime(totalSec);
+        document.getElementById("stat-work-time").innerText = formatTime(workSec);
+        document.getElementById("stat-pause-time").innerText = formatTime(pauseSec);
+        document.getElementById("stat-setup-time").innerText = formatTime(setupSec);
+
+        const oledTime = document.getElementById("oled-time");
+        if (oledTime) oledTime.innerText = formatTime(workSec);
+    }
+
+    function parseAndPopulateXML(rawText, isFromCache = false) {
+        try {
+            rawText = rawText.trim();
+            if (rawText.charCodeAt(0) === 0xFEFF) {
+                rawText = rawText.substring(1);
+            }
+            rawText = rawText.replace(/<(\/)?([a-zA-Z0-9]+):/g, '<$1');
+            rawText = rawText.replace(/xmlns:[a-zA-Z0-9]+="[^"]*"/g, '');
+
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(rawText, "text/xml");
+            const parserError = xmlDoc.getElementsByTagName("parsererror");
+            if (parserError.length > 0) {
+                throw new Error("Strukturfehler in der XML-Datei: " + parserError[0].textContent);
+            }
+
+            const serializer = new XMLSerializer();
+            let masterXmlBuffer = "";
+            const tagsToPreserve = ["FRM", "WKR", "PDT", "PGP", "PFD", "DVC", "CPC"];
+            tagsToPreserve.forEach(tagName => {
+                const elements = xmlDoc.getElementsByTagName(tagName);
+                for (let i = 0; i < elements.length; i++) {
+                    masterXmlBuffer += "  " + serializer.serializeToString(elements[i]) + "\n";
+                }
+            });
+            originalMasterDataXml = masterXmlBuffer;
+
+            // 0. PGP (Product Groups)
+            const pgpElements = xmlDoc.getElementsByTagName("PGP");
+            productGroupsMap = {};
+            for (let i = 0; i < pgpElements.length; i++) {
+                const id = pgpElements[i].getAttribute("A") || `PGP${i+1}`;
+                const designator = pgpElements[i].getAttribute("B") || "";
+                productGroupsMap[id] = designator;
+            }
+
+            // 1. WKR (Mitarbeiter)
+            const wkrElements = xmlDoc.getElementsByTagName("WKR");
+            let drivers = [];
+            for (let i = 0; i < wkrElements.length; i++) {
+                const lastName = wkrElements[i].getAttribute("B") || "";
+                const firstName = wkrElements[i].getAttribute("C") || "";
+                const name = firstName ? firstName + " " + lastName : lastName;
+                const id = wkrElements[i].getAttribute("A") || "WKR" + (i + 1);
+                drivers.push({ id, name: name.trim() || `Fahrer ${i + 1}` });
+            }
+            drivers.sort((a, b) => alphabetSort(a, b, "name"));
+
+            const driverSelect = document.getElementById("driver-select");
+            driverSelect.innerHTML = '<option value="">-- Fahrer wählen (A–Z) --</option>';
+            drivers.forEach(d => {
+                driverSelect.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+            });
+
+            // 2. PFD (Schläge)
+            const pfdElements = xmlDoc.getElementsByTagName("PFD");
+            fieldBoundaries = {};
+            fieldLookup = {};
+            let fields = [];
+
+            for (let i = 0; i < pfdElements.length; i++) {
+                const name = pfdElements[i].getAttribute("C") || "Schlag " + (i + 1);
+                const code = pfdElements[i].getAttribute("B") || "";
+                const id = pfdElements[i].getAttribute("A") || "PFD" + (i + 1);
+                const displayName = code ? `${name} [${code}]` : name;
+                fieldLookup[id] = displayName;
+
+                const plnElements = pfdElements[i].getElementsByTagName("PLN");
+                fieldBoundaries[id] = { polygons: [], bounds: [] };
+
+                if (plnElements.length > 0) {
+                    for (let j = 0; j < plnElements.length; j++) {
+                        const pntElements = plnElements[j].getElementsByTagName("PNT");
+                        let polygonPoints = [];
+                        for (let k = 0; k < pntElements.length; k++) {
+                            const lat = parseFloat(pntElements[k].getAttribute("C"));
+                            const lon = parseFloat(pntElements[k].getAttribute("D"));
+                            if (!isNaN(lat) && !isNaN(lon)) {
+                                polygonPoints.push({ lat, lon });
+                            }
+                        }
+                        if (polygonPoints.length > 0) {
+                            fieldBoundaries[id].polygons.push(polygonPoints);
+                            fieldBoundaries[id].bounds.push(computePolygonBounds(polygonPoints));
+                        }
+                    }
+                }
+
+                fields.push({ id, name: displayName });
+            }
+
+            fields.sort((a, b) => alphabetSort(a, b, "name"));
+
+            const fieldSelect = document.getElementById("field-select");
+            fieldSelect.innerHTML = '<option value="">-- Schlag wählen (A–Z) --</option>';
+            fields.forEach(f => {
+                fieldSelect.innerHTML += `<option value="${f.id}">${f.name}</option>`;
+            });
+
+            // 3. PDT (Betriebsmittel)
+            const pdtElements = xmlDoc.getElementsByTagName("PDT");
+            productMap = {};
+            productListCache = [];
+
+            for (let i = 0; i < pdtElements.length; i++) {
+                const name = (pdtElements[i].getAttribute("B") || "Produkt " + (i + 1)).trim();
+                const id = pdtElements[i].getAttribute("A") || "PDT" + (i + 1);
+                const category = determineProductCategory(pdtElements[i], name);
+
+                productMap[name] = id;
+                productListCache.push({ id, name, category });
+            }
+
+            productListCache.sort((a, b) => alphabetSort(a, b, "name"));
+
+            const curFilter = document.getElementById("product-category-filter")?.value || "ALL";
+            populateProductDatalist(curFilter);
+
+            // 4. DVC (Geräte & Maschinen)
+            const dvcElements = xmlDoc.getElementsByTagName("DVC");
+            implementWidths = {};
+            let tractors = [];
+            let implementsList = [];
+
+            for (let i = 0; i < dvcElements.length; i++) {
+                const name = (dvcElements[i].getAttribute("B") || "Maschine " + (i + 1)).trim();
+                const id = dvcElements[i].getAttribute("A") || "DVC" + (i + 1);
+
+                tractors.push({ id, name });
+                implementsList.push({ id, name });
+
+                const dptElements = dvcElements[i].getElementsByTagName("DPT");
+                for (let j = 0; j < dptElements.length; j++) {
+                    const ddi = dptElements[j].getAttribute("A");
+                    const value = parseInt(dptElements[j].getAttribute("B"));
+                    if (ddi === "0115" || ddi === "115") {
+                        implementWidths[id] = (value / 1000).toFixed(2);
+                    }
+                }
+            }
+
+            tractors.sort((a, b) => alphabetSort(a, b, "name"));
+            implementsList.sort((a, b) => alphabetSort(a, b, "name"));
+
+            const tractorSelect = document.getElementById("tractor-select");
+            const implementSelect = document.getElementById("implement-select");
+
+            tractorSelect.innerHTML = '<option value="">-- Traktor wählen (A–Z) --</option>';
+            implementSelect.innerHTML = '<option value="">-- Anbaugerät wählen (A–Z) --</option>';
+
+            tractors.forEach(t => {
+                tractorSelect.innerHTML += `<option value="${t.id}">${t.name}</option>`;
+            });
+
+            implementsList.forEach(imp => {
+                implementSelect.innerHTML += `<option value="${imp.id}">${imp.name}</option>`;
+            });
+
+            if (!isFromCache) {
+                showDriverToast(`✅ TASKDATA.XML gespeichert (${productListCache.length} Betriebsmittel geladen)!`, "#27ae60");
+            }
+            selectTractorByName(getQueryParam("autoTractor"));
+            renderRecentPresets();
+            return true;
+        } catch (err) {
+            alert("Fehler beim Verarbeiten der XML-Datei: " + err.message);
+            console.error(err);
+            return false;
+        }
+    }
+
+    function loadTaskData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const rawText = e.target.result;
+            const success = parseAndPopulateXML(rawText, false);
+            if (success) {
+                localStorage.setItem("savedTaskData", rawText);
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    function selectTractorByName(tractorName) {
+        if (!tractorName) return;
+        const tractorSelect = document.getElementById("tractor-select");
+        if (!tractorSelect) return;
+        for (let i = 0; i < tractorSelect.options.length; i++) {
+            const optionText = tractorSelect.options[i].text.toLowerCase();
+            if (optionText.includes(tractorName.toLowerCase())) {
+                tractorSelect.selectedIndex = i;
+                onImplementChanged();
+                break;
+            }
+        }
+    }
+
+    async function connectBluetooth() {
+        if (!navigator.bluetooth) {
+            alert("Web-Bluetooth wird von diesem Browser/Gerät nicht direkt unterstützt. Bitte nutzen Sie die Apple Kurzbefehle-Methode!");
+            return;
+        }
+        try {
+            const device = await navigator.bluetooth.requestDevice({
+                acceptAllDevices: true
+            });
+            showDriverToast("Verbunden: " + device.name, "#2980b9");
+            selectTractorByName(device.name);
+        } catch (err) {
+            console.log("Bluetooth-Suche abgebrochen:", err.message);
+        }
+    }
+
+    function startTask(isRestoring = false) {
+        if (!navigator.geolocation) {
+            alert("GPS/Standort wird von diesem Browser nicht unterstützt.");
+            return;
+        }
+
+        const fieldSelect = document.getElementById("field-select");
+        let initialFieldId = fieldSelect ? fieldSelect.value : "";
+
+        saveCurrentAsPreset();
+
+        document.getElementById("start-btn").style.display = "none";
+        document.getElementById("active-controls").style.display = "flex";
+        document.getElementById("gps-status").innerHTML = "🛰️ Aufzeichnung läuft...";
+        document.getElementById("gps-status").style.backgroundColor = "#27ae60";
+
+        if (!isRestoring) {
+            startTimestamp = Date.now();
+            startTimeIso = new Date().toISOString();
+            lastStateChangeTimestamp = Date.now();
+            currentActivityState = "Arbeit";
+            accumulatedWorkMs = 0;
+            accumulatedPauseMs = 0;
+            accumulatedSetupMs = 0;
+            userModifiedWeather = false;
+
+            routePoints = [];
+            stateLogs = [{ state: "Arbeit", time: startTimeIso }];
+            fieldLogs = [];
+            if (initialFieldId) {
+                fieldLogs.push({ fieldId: initialFieldId, fieldName: fieldLookup[initialFieldId] || initialFieldId, time: startTimeIso });
+            }
+
+            totalDistanceMeters = 0;
+            calculatedAreaSqm = 0;
+            lastPosition = null;
+            stillAnchor = null;
+            if (mapPolyline) mapPolyline.setLatLngs([]);
+        }
+
+        document.getElementById("stat-activity").innerText = currentActivityState;
+
+        requestWakeLock();
+        startSilentAudioKeepAlive();
+
+        clearInterval(timerInterval);
+        timerInterval = setInterval(updateTimers, 1000);
+
+        watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+                const lat = pos.coords.latitude;
+                const lon = pos.coords.longitude;
+                const alt = pos.coords.altitude || 0;
+                const time = new Date().toISOString();
+
+                handleGeofencing(lat, lon);
+
+                const cat = document.getElementById("task-category")?.value;
+                if (cat === "Pflanzenschutz" && !userModifiedWeather) {
+                    fetchWeatherForLocation(lat, lon, true);
+                }
+
+                const currentFieldSelect = document.getElementById("field-select");
+                const currentField = currentFieldSelect ? currentFieldSelect.value : "";
+
+                if (fieldLogs.length === 0 && currentField) {
+                    fieldLogs.push({ fieldId: currentField, fieldName: fieldLookup[currentField] || currentField, time: time });
+                }
+
+                routePoints.push({ lat, lon, alt, time, fieldId: currentField });
+                document.getElementById("stat-points").innerText = routePoints.length;
+
+                if (map && mapMarker && mapPolyline) {
+                    const currentPos = [lat, lon];
+                    mapMarker.setLatLng(currentPos);
+                    mapPolyline.addLatLng(currentPos);
+                    map.setView(currentPos, 16);
+                }
+
+                if (lastPosition) {
+                    const dist = getDistance(lastPosition.lat, lastPosition.lon, lat, lon);
+                    if (dist > 1.5) {
+                        totalDistanceMeters += dist;
+                        document.getElementById("stat-distance").innerText = Math.round(totalDistanceMeters) + " m";
+
+                        if (currentActivityState === "Arbeit") {
+                            const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
+                            calculatedAreaSqm += dist * workingWidth;
+                            const areaHectares = calculatedAreaSqm / 10000;
+                            const formattedArea = areaHectares.toFixed(3).replace('.', ',') + " ha";
+                            document.getElementById("stat-area").innerText = formattedArea;
+                            const oledArea = document.getElementById("oled-area");
+                            if (oledArea) oledArea.innerText = formattedArea;
+                        }
+                        lastPosition = { lat, lon };
+                    }
+                } else {
+                    lastPosition = { lat, lon };
+                }
+
+                if (!stillAnchor) stillAnchor = { lat, lon };
+                const dAnchor = getDistance(stillAnchor.lat, stillAnchor.lon, lat, lon);
+                if (dAnchor < STILLSTAND_SCHWELLE_METER) {
+                    if (!stillstandTimer) {
+                        stillstandTimer = setTimeout(triggerStateQuery, STILLSTAND_ZEIT_MS);
+                    }
+                } else {
+                    stillAnchor = { lat, lon };
+                    clearTimeout(stillstandTimer);
+                    stillstandTimer = null;
+                    if (currentActivityState !== "Arbeit") {
+                        document.getElementById("state-modal").style.display = "none";
+                        logStateChange("Arbeit");
+                    }
+                }
+
+                if (routePoints.length % 10 === 0) {
+                    persistCurrentSession();
+                }
+            },
+            (err) => {
+                console.error("GPS-Fehler:", err);
+                document.getElementById("gps-status").innerHTML = "⚠️ GPS: " + err.message;
+                document.getElementById("gps-status").style.backgroundColor = "#e67e22";
+            },
+            { enableHighAccuracy: true, maximumAge: 0 }
+        );
+    }
+
+    function triggerStateQuery() {
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        document.getElementById("state-modal").style.display = "flex";
+    }
+
+    function setManualState(selectedState) {
+        document.getElementById("state-modal").style.display = "none";
+        logStateChange(selectedState);
+    }
+
+    function logStateChange(newState) {
+        if (currentActivityState === newState) return;
+
+        const now = Date.now();
+        const deltaMs = now - lastStateChangeTimestamp;
+
+        if (currentActivityState === "Arbeit") accumulatedWorkMs += deltaMs;
+        else if (currentActivityState === "Pause") accumulatedPauseMs += deltaMs;
+        else if (currentActivityState === "Rüstzeit" || currentActivityState === "Wartezeit") accumulatedSetupMs += deltaMs;
+
+        lastStateChangeTimestamp = now;
+        currentActivityState = newState;
+
+        document.getElementById("stat-activity").innerText = newState;
+        stateLogs.push({ state: newState, time: new Date().toISOString() });
+        clearTimeout(stillstandTimer);
+        stillstandTimer = null;
+
+        persistCurrentSession();
+    }
+
+    // ==========================================
+    // 📦 ZIP EXPORTER (ISOXML TASKDATA.ZIP)
+    // ==========================================
+    function crc32Bytes(bytes) {
+        let table = [];
+        for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let j = 0; j < 8; j++) {
+                c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+            }
+            table[i] = c;
+        }
+        let crc = 0 ^ (-1);
+        for (let i = 0; i < bytes.length; i++) {
+            crc = (crc >>> 8) ^ table[(crc ^ bytes[i]) & 0xFF];
+        }
+        return (crc ^ (-1)) >>> 0;
+    }
+
+    function createZip(files) {
+        let offset = 0;
+        let localHeaders = [];
+        let centralDirHeaders = [];
+        const encoder = new TextEncoder();
+
+        files.forEach(file => {
+            let nameBytes = encoder.encode(file.name);
+            let contentBytes = encoder.encode(file.content);
+            let crc = crc32Bytes(contentBytes);
+            let size = contentBytes.length;
+
+            let lfHeader = new Uint8Array(30 + nameBytes.length);
+            lfHeader[0] = 0x50; lfHeader[1] = 0x4B; lfHeader[2] = 0x03; lfHeader[3] = 0x04;
+            lfHeader[4] = 10; lfHeader[5] = 0;
+            lfHeader[14] = crc & 0xFF; lfHeader[15] = (crc >>> 8) & 0xFF;
+            lfHeader[16] = (crc >>> 16) & 0xFF; lfHeader[17] = (crc >>> 24) & 0xFF;
+            lfHeader[18] = size & 0xFF; lfHeader[19] = (size >>> 8) & 0xFF;
+            lfHeader[20] = (size >>> 16) & 0xFF; lfHeader[21] = (size >>> 24) & 0xFF;
+            lfHeader[22] = size & 0xFF; lfHeader[23] = (size >>> 8) & 0xFF;
+            lfHeader[24] = (size >>> 16) & 0xFF; lfHeader[25] = (size >>> 24) & 0xFF;
+            lfHeader[26] = nameBytes.length & 0xFF; lfHeader[27] = (nameBytes.length >>> 8) & 0xFF;
+            lfHeader.set(nameBytes, 30);
+
+            localHeaders.push({ header: lfHeader, data: contentBytes, offset: offset, crc: crc, nameBytes: nameBytes });
+            offset += lfHeader.length + contentBytes.length;
+        });
+
+        let centralDirOffset = offset;
+        let centralDirSize = 0;
+
+        localHeaders.forEach(loc => {
+            let nameBytes = loc.nameBytes;
+            let crc = loc.crc;
+            let size = loc.data.length;
+
+            let cdHeader = new Uint8Array(46 + nameBytes.length);
+            cdHeader[0] = 0x50; cdHeader[1] = 0x4B; cdHeader[2] = 0x01; cdHeader[3] = 0x02;
+            cdHeader[4] = 10; cdHeader[5] = 0;
+            cdHeader[16] = crc & 0xFF; cdHeader[17] = (crc >>> 8) & 0xFF;
+            cdHeader[18] = (crc >>> 16) & 0xFF; cdHeader[19] = (crc >>> 24) & 0xFF;
+            cdHeader[20] = size & 0xFF; cdHeader[21] = (size >>> 8) & 0xFF;
+            cdHeader[22] = (size >>> 16) & 0xFF; cdHeader[23] = (size >>> 24) & 0xFF;
+            cdHeader[24] = size & 0xFF; cdHeader[25] = (size >>> 8) & 0xFF;
+            cdHeader[26] = nameBytes.length & 0xFF; cdHeader[27] = (nameBytes.length >>> 8) & 0xFF;
+            cdHeader[28] = nameBytes.length & 0xFF; cdHeader[29] = (nameBytes.length >>> 8) & 0xFF;
+            cdHeader[42] = loc.offset & 0xFF; cdHeader[43] = (loc.offset >>> 8) & 0xFF;
+            cdHeader[44] = (loc.offset >>> 16) & 0xFF; cdHeader[45] = (loc.offset >>> 24) & 0xFF;
+            cdHeader.set(nameBytes, 46);
+
+            centralDirHeaders.push(cdHeader);
+            centralDirSize += cdHeader.length;
+        });
+
+        let eocd = new Uint8Array(22);
+        eocd[0] = 0x50; eocd[1] = 0x4B; eocd[2] = 0x05; eocd[3] = 0x06;
+        eocd[8] = files.length & 0xFF; eocd[9] = (files.length >>> 8) & 0xFF;
+        eocd[10] = files.length & 0xFF; eocd[11] = (files.length >>> 8) & 0xFF;
+        eocd[12] = centralDirSize & 0xFF; eocd[13] = (centralDirSize >>> 8) & 0xFF;
+        eocd[14] = (centralDirSize >>> 16) & 0xFF; eocd[15] = (centralDirSize >>> 24) & 0xFF;
+        eocd[16] = centralDirOffset & 0xFF; eocd[17] = (centralDirOffset >>> 8) & 0xFF;
+        eocd[18] = (centralDirOffset >>> 16) & 0xFF; eocd[19] = (centralDirOffset >>> 24) & 0xFF;
+
+        let totalSize = centralDirOffset + centralDirSize + eocd.length;
+        let zipData = new Uint8Array(totalSize);
+
+        let curOffset = 0;
+        localHeaders.forEach(loc => {
+            zipData.set(loc.header, curOffset);
+            curOffset += loc.header.length;
+            zipData.set(loc.data, curOffset);
+            curOffset += loc.data.length;
+        });
+        centralDirHeaders.forEach(header => {
+            zipData.set(header, curOffset);
+            curOffset += header.length;
+        });
+        zipData.set(eocd, curOffset);
+
+        return zipData;
+    }
+
+    async function stopTask() {
+        toggleOledBatterySaver(false);
+        clearInterval(timerInterval);
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        clearTimeout(stillstandTimer);
+        stillstandTimer = null;
+        document.getElementById("state-modal").style.display = "none";
+
+        updateTimers();
+        stopSilentAudioKeepAlive();
+        if (wakeLockSentinel) {
+            try { wakeLockSentinel.release(); } catch(e){}
+            wakeLockSentinel = null;
+        }
+
+        endTimeIso = new Date().toISOString();
+        document.getElementById("start-btn").style.display = "block";
+        document.getElementById("active-controls").style.display = "none";
+        document.getElementById("gps-status").innerHTML = "Inaktiv";
+        document.getElementById("gps-status").style.backgroundColor = "#ecf0f1";
+        document.getElementById("stat-activity").innerText = "Bereit";
+
+        const driverSelect = document.getElementById("driver-select");
+        const driverId = driverSelect.value || "WKR1";
+        const driverName = driverSelect.options[driverSelect.selectedIndex]?.text || "Fahrer";
+
+        const tractorSelect = document.getElementById("tractor-select");
+        const tractorId = tractorSelect.value || "DVC1";
+        const tractorName = tractorSelect.options[tractorSelect.selectedIndex]?.text || "Traktor";
+
+        const implementSelect = document.getElementById("implement-select");
+        const implementId = implementSelect.value || "DVC2";
+        const implementName = implementSelect.options[implementSelect.selectedIndex]?.text || "Gerät";
+
+        const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
+        const taskCategory = document.getElementById("task-category")?.value || "Bodenbearbeitung";
+        const productName = document.getElementById("product-name").value.trim() || "Keines";
+        const productRate = document.getElementById("product-rate").value || "0";
+        const productUnit = document.getElementById("product-unit").value;
+        const driverNotes = document.getElementById("driver-notes")?.value?.trim() || "";
+
+        const ecStage = document.getElementById("ec-stage")?.value?.trim() || "";
+        const weatherConditions = document.getElementById("weather-conditions")?.value?.trim() || "";
+
+        saveCurrentAsPreset();
+
+        let pdtId = "PDT1";
+        if (productName !== "Keines") {
+            pdtId = productMap[productName] || "PDT200";
+        }
+
+        let visitedFields = [...new Set(fieldLogs.map(l => l.fieldId).concat(routePoints.map(p => p.fieldId)))].filter(Boolean);
+        if (visitedFields.length === 0) {
+            const currentField = document.getElementById("field-select").value;
+            if (currentField) visitedFields.push(currentField);
+        }
+
+        const escapeXml = (str) => (str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&apos;');
+
+        const safeNotesXml = escapeXml(driverNotes);
+        const safeEcXml = escapeXml(ecStage);
+        const safeWeatherXml = escapeXml(weatherConditions);
+
+        let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+        taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
+
+        if (originalMasterDataXml !== "") {
+            taskDataXml += originalMasterDataXml;
+        } else {
+            taskDataXml += '  <CTR ID="CTR1" A="Fahrer" />\n';
+            if (productName !== "Keines") {
+                taskDataXml += '  <PDT ID="' + pdtId + '" A="' + productName + '">\n';
+                taskDataXml += '    <ASP A="' + productRate + '" B="1" />\n';
+                taskDataXml += '  </PDT>\n';
+            }
+        }
+
+        visitedFields.forEach((fId, idx) => {
+            const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
+            const taskDesignator = "Task_Schlag_" + fId;
+
+            taskDataXml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="COPY_' + taskDesignator + '" D="FRM10" E="' + fId + '" G="3">\n';
+            taskDataXml += '    <DAN A="' + tractorId + '" />\n';
+            taskDataXml += '    <DAN A="' + implementId + '" />\n';
+            taskDataXml += '    <WAN A="' + driverId + '" />\n';
+
+            if (productName !== "Keines") {
+                taskDataXml += '    <PAN A="' + pdtId + '">\n';
+                taskDataXml += '      <ASP A="' + productRate + '" B="1" />\n';
+                taskDataXml += '    </PAN>\n';
+            }
+
+            if (safeNotesXml) {
+                taskDataXml += '    <OTR A="Notiz" B="' + safeNotesXml + '" />\n';
+            }
+
+            if (taskCategory === "Pflanzenschutz") {
+                if (safeEcXml) {
+                    taskDataXml += '    <OTR A="EC-Stadium" B="' + safeEcXml + '" />\n';
+                }
+                if (safeWeatherXml) {
+                    taskDataXml += '    <OTR A="Wetter" B="' + safeWeatherXml + '" />\n';
+                }
+            }
+
+            stateLogs.forEach((log, sIdx) => {
+                const nextLog = stateLogs[sIdx + 1];
+                const startTime = log.time;
+                const stopTime = nextLog ? nextLog.time : endTimeIso;
+
+                let isoxmlType = "1";
+                if (log.state === "Pause" || log.state === "Wartezeit") isoxmlType = "2";
+                if (log.state === "Rüstzeit") isoxmlType = "3";
+
+                taskDataXml += '    <TIM A="' + startTime + '" B="' + stopTime + '" C="' + isoxmlType + '" />\n';
+            });
+
+            const fieldPoints = routePoints.filter(p => p.fieldId === fId);
+            if (fieldPoints.length > 0) {
+                taskDataXml += '    <TLG A="' + tlgFilename + '" B="1" C="0" D="1" />\n';
+            }
+            taskDataXml += '  </TSK>\n';
+        });
+
+        taskDataXml += '</ISO11783_TaskData>\n';
+
+        let filesToZip = [
+            { name: "TASKDATA.XML", content: taskDataXml }
+        ];
+
+        visitedFields.forEach((fId, idx) => {
+            const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
+            const fieldPoints = routePoints.filter(p => p.fieldId === fId);
+
+            if (fieldPoints.length > 0) {
+                let tlgXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+                tlgXml += '<TLG A="' + tlgFilename + '" B="1" C="0" D="1">\n';
+                fieldPoints.forEach(p => {
+                    tlgXml += '  <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + p.alt + '" D="' + p.time + '" />\n';
+                });
+                tlgXml += '</TLG>\n';
+
+                filesToZip.push({
+                    name: tlgFilename + ".XML",
+                    content: tlgXml
+                });
+            }
+        });
+
+        const zipBinary = createZip(filesToZip);
+        const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
+        const zipFile = new File([zipBinary], "TASKDATA.ZIP", { type: "application/zip" });
+
+        clearPersistedSession();
+
+        const notesReportSection = driverNotes ? `\n----------------------------------------\n📝 FAHRER-NOTIZEN:\n"${driverNotes}"\n` : "";
+
+        let psmReportSection = "";
+        if (taskCategory === "Pflanzenschutz") {
+            psmReportSection =
+                `\n----------------------------------------\n` +
+                `🛡️ PFLANZENSCHUTZ-DOKUMENTATION:\n` +
+                (ecStage ? `- Entwicklungsstadium: ${ecStage}\n` : "") +
+                (weatherConditions ? `- Witterung / Wetter: ${weatherConditions}\n` : "");
+        }
+
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
+            try {
+                const reportText =
+                    `Hallo Büro-Team,\n\nhier ist mein neuer Einsatz-Report vom ${new Date(startTimeIso).toLocaleDateString()}:\n\n` +
+                    `----------------------------------------\n` +
+                    `⏱️ ZEIT-PROTOKOLL:\n` +
+                    `- Schicht-Start: ${new Date(startTimeIso).toLocaleTimeString()}\n` +
+                    `- Schicht-Ende: ${new Date(endTimeIso).toLocaleTimeString()}\n` +
+                    `- Brutto-Gesamtdauer: ${document.getElementById("stat-duration").innerText}\n` +
+                    `- Reine Arbeitszeit (Netto): ${document.getElementById("stat-work-time").innerText} 🟢\n` +
+                    `- Pausenzeit: ${document.getElementById("stat-pause-time").innerText} ⏸️\n` +
+                    `- Rüst- / Wartezeit: ${document.getElementById("stat-setup-time").innerText} 🛠️\n` +
+                    `----------------------------------------\n` +
+                    `📊 LEISTUNGSDATEN:\n` +
+                    `- Fahrer: ${driverName}\n` +
+                    `- Traktor: ${tractorName}\n` +
+                    `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m)\n` +
+                    `- Arbeitsart: ${taskCategory}\n` +
+                    `- Bearbeitete Schläge: ${visitedFields.map(f => fieldLookup[f] || f).join(", ")}\n` +
+                    `- Bearbeitete Gesamtfläche: ${areaHectares} ha\n` +
+                    `- Ausgebrachtes Mittel: ${productName} (${productRate} ${productUnit})\n` +
+                    psmReportSection +
+                    notesReportSection +
+                    `\nDie "TASKDATA.ZIP" ist direkt an diese Nachricht angehängt!`;
+
+                await navigator.share({
+                    files: [zipFile],
+                    title: 'Agri-Tracker Export Pro',
+                    text: reportText
+                });
+                console.log("Erfolgreich nativ geteilt!");
+            } catch (err) {
+                console.error("Natives Teilen fehlgeschlagen, nutze Fallback:", err);
+                if (err.name !== "AbortError") triggerStandardDownload(zipBinary);
+            }
+        } else {
+            triggerStandardDownload(zipBinary);
+        }
+    }
+
+    function triggerStandardDownload(zipBinary) {
+        const blob = new Blob([zipBinary], { type: "application/zip" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "TASKDATA.ZIP";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
+        const notes = document.getElementById("driver-notes")?.value?.trim() || "";
+        const noteMsg = notes ? `\n\nNotiz:\n"${notes}"` : "";
+        alert(`Einsatz beendet!\nBearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${document.getElementById("stat-duration").innerText}\n- Arbeit (Netto): ${document.getElementById("stat-work-time").innerText}${noteMsg}`);
+    }
+</script>
+</body>
+</html>
