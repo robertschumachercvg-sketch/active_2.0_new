@@ -45,6 +45,11 @@
             box-sizing: border-box;
             font-size: 14px;
         }
+        textarea {
+            resize: vertical;
+            min-height: 70px;
+            font-family: inherit;
+        }
         button {
             width: 100%;
             color: white;
@@ -90,6 +95,13 @@
             border-radius: 8px;
             margin-top: 10px;
         }
+        .crop-protection-highlight {
+            background-color: #f0fdf4;
+            border: 1px solid #16a34a;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
         .width-highlight {
             background-color: #e8f4fd;
             border: 1px solid #3498db;
@@ -100,6 +112,13 @@
         .field-highlight {
             background-color: #ebfbee;
             border: 1px solid #40c057;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        .note-highlight {
+            background-color: #f8f9fa;
+            border: 1px solid #ced4da;
             padding: 12px;
             border-radius: 8px;
             margin-top: 10px;
@@ -217,6 +236,10 @@
         .preset-tag.product {
             background: #fef3c7;
             color: #92400e;
+        }
+        .preset-tag.psm {
+            background: #dcfce7;
+            color: #15803d;
         }
 
         #map {
@@ -356,21 +379,21 @@
             <span style="font-size: 11px; color: #64748b;">(Tippen zum Laden)</span>
         </div>
         <div id="recent-presets-list" class="preset-chip-list">
-            <!-- Wird dynamisch mit bis zu 3 Kombinationen befüllt -->
+            <!-- Dynamische Preset-Chips -->
         </div>
     </div>
 
     <div class="form-group">
         <label for="driver-select">Fahrer (WKR):</label>
         <select id="driver-select">
-            <option value="">-- Bitte wählen / XML laden --</option>
+            <option value="">-- Fahrer wählen (A–Z) --</option>
         </select>
     </div>
 
     <div class="form-group">
         <label for="tractor-select">Traktor (DVC):</label>
         <select id="tractor-select">
-            <option value="">-- Bitte wählen / XML laden --</option>
+            <option value="">-- Traktor wählen (A–Z) --</option>
         </select>
         <button type="button" class="btn-primary" onclick="connectBluetooth()" style="margin-top: 6px; background-color: #007aff; font-size: 13px; padding: 8px;">📡 Bluetooth-Traktor suchen</button>
     </div>
@@ -378,7 +401,7 @@
     <div class="form-group">
         <label for="implement-select">Anbaugerät (DVC):</label>
         <select id="implement-select" onchange="onImplementChanged()">
-            <option value="">-- Bitte wählen / XML laden --</option>
+            <option value="">-- Anbaugerät wählen (A–Z) --</option>
         </select>
     </div>
 
@@ -399,9 +422,12 @@
     <div class="field-highlight">
         <h3 style="margin-top:0; font-size:14px; color:#2b8a3e;">🗺️ Schlag-Zuordnung</h3>
         <div class="form-group" style="margin-bottom: 0;">
-            <label for="field-select">Aktueller Schlag (PFD):</label>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="field-select" style="margin-bottom:0;">Aktueller Schlag (PFD):</label>
+                <span id="field-sort-indicator" style="font-size:11px; color:#27ae60; font-weight:bold;">🔤 Alphabetisch (A–Z)</span>
+            </div>
             <select id="field-select" onchange="onManualFieldChanged()">
-                <option value="">-- Schlag wählen / XML laden --</option>
+                <option value="">-- Schlag wählen (A–Z) --</option>
             </select>
         </div>
         <div class="geofence-switch-bar">
@@ -413,15 +439,33 @@
         </div>
     </div>
 
-    <!-- Dynamische Betriebsmittel-Eingabe -->
+    <!-- Dynamische Betriebsmittel-Eingabe mit Kategorie-Filter & alphabetischer Live-Suche -->
     <div id="product-section" class="input-highlight" style="display: none;">
         <h3 style="margin-top:0; font-size:14px; color:#e67e22;">💊 Ausbringung dokumentieren</h3>
+
         <div class="form-group">
-            <label for="product-name">Betriebsmittel / Produkt:</label>
-            <input type="text" id="product-name" list="product-list" placeholder="Produkt wählen oder eingeben">
+            <label for="product-category-filter">Produkt-Kategorie filtern:</label>
+            <select id="product-category-filter" onchange="onProductCategoryFilterChanged()" style="background:#fffcf0; border-color:#e67e22; font-weight:500;">
+                <option value="ALL">🔍 Alle Kategorien anzeigen</option>
+                <option value="FERTILIZER">🌱 Düngemittel</option>
+                <option value="CROP_PROTECTION">🛡️ Pflanzenschutz</option>
+                <option value="SEEDS">🌾 Saatgut / Sorten</option>
+                <option value="OTHER">📦 Sonstige / Hilfsstoffe</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="product-name" style="margin-bottom:0;">Betriebsmittel / Produkt (PDT):</label>
+                <span id="product-count-badge" style="font-size:11px; color:#b45309; font-weight:bold;">🔤 A–Z Vorschau</span>
+            </div>
+            <input type="text" id="product-name" list="product-list" placeholder="Tippen zum Suchen (A–Z) oder Auswählen..." autocomplete="off">
             <datalist id="product-list">
-                <!-- Wird dynamisch befüllt -->
+                <!-- Dynamisch gefüllt -->
             </datalist>
+            <div style="font-size:11px; color:#78350f; margin-top:3px;">
+                💡 <em>Buchstaben eingeben zum Filtern oder Doppelklick für die vollständige alphabetische Liste.</em>
+            </div>
         </div>
         <div class="form-row" style="display:flex; gap:10px;">
             <div class="form-group" style="flex:1;">
@@ -436,6 +480,70 @@
                     <option value="Körner/m²">Körner / m²</option>
                 </select>
             </div>
+        </div>
+    </div>
+
+    <!-- 🛡️ SPEZIELLE PFLANZENSCHUTZ-DATEN (EC-STADIUM & GPS-WETTERBEDINGUNGEN) -->
+    <div id="crop-protection-section" class="crop-protection-highlight" style="display: none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+            <h3 style="margin:0; font-size:14px; color:#15803d;">🛡️ Pflanzenschutz-Dokumentation</h3>
+            <span id="weather-badge" style="font-size:11px; font-weight:bold; background:#bbf7d0; color:#166534; padding:2px 8px; border-radius:12px;">🌤️ GPS-Wetter aktiv</span>
+        </div>
+
+        <div class="form-group">
+            <label for="ec-stage">EC-Stadium (BBCH / Pflanzenentwicklung):</label>
+            <input type="text" id="ec-stage" list="ec-stage-list" placeholder="z.B. EC 32 (2-Knoten-Stadium) oder direkt eintippen" oninput="persistCurrentSession()" autocomplete="off">
+            <datalist id="ec-stage-list">
+                <option value="EC 09 - Auflaufen">Keimung / Auflaufen</option>
+                <option value="EC 12 - 2-Blatt-Stadium">Blattentwicklung</option>
+                <option value="EC 14 - 4-Blatt-Stadium">Blattentwicklung</option>
+                <option value="EC 21 - Bestockungsbeginn">Bestockung</option>
+                <option value="EC 25 - Hauptbestockung">Bestockung</option>
+                <option value="EC 29 - Ende der Bestockung">Bestockung</option>
+                <option value="EC 30 - Beginn Schossen">Schossen</option>
+                <option value="EC 31 - 1-Knoten-Stadium">Schossen</option>
+                <option value="EC 32 - 2-Knoten-Stadium">Schossen</option>
+                <option value="EC 37 - Erscheinen Fahnenblatt">Schossen</option>
+                <option value="EC 39 - Fahnenblatt voll entwickelt">Schossen</option>
+                <option value="EC 49 - Grannenspitzen sichtbar">Ähren-/Rispenschwellen</option>
+                <option value="EC 51 - Beginn Ährenschieben">Ährenschieben</option>
+                <option value="EC 59 - Ähren voll geschoben">Ährenschieben</option>
+                <option value="EC 61 - Beginn der Blüte">Blüte</option>
+                <option value="EC 65 - Vollblüte">Blüte</option>
+                <option value="EC 69 - Ende der Blüte">Blüte</option>
+                <option value="EC 71 - Beginn Kornbildung">Fruchtentwicklung</option>
+                <option value="EC 75 - Milchreife">Reife</option>
+                <option value="EC 83 - Teigreife">Reife</option>
+            </datalist>
+            <div style="font-size:11px; color:#15803d; margin-top:2px;">
+                💡 <em>Wähle das Stadium aus der Liste oder gib einen individuellen BBCH-Wert ein.</em>
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="weather-conditions" style="margin-bottom:0;">Wetterbedingungen (Temperatur, Wind, Luftfeuchte):</label>
+                <span id="weather-status-tag" style="font-size:10px; color:#166534; font-weight:bold;">🛰️ Auto-Sync</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <input type="text" id="weather-conditions" placeholder="Wird automatisch per GPS ermittelt oder manuell eingeben..." oninput="persistCurrentSession()" style="flex:1;">
+                <button type="button" class="btn-primary" onclick="triggerManualWeatherFetch()" style="width:auto; margin-top:0; padding:8px 12px; font-size:13px; white-space:nowrap; background:#059669;">🔄 Wetter laden</button>
+            </div>
+            <div id="weather-warning" style="display:none; font-size:11px; color:#b91c1c; font-weight:bold; margin-top:4px; background:#fee2e2; padding:4px 8px; border-radius:4px;">
+                ⚠️ Windgeschwindigkeit über 18 km/h (5 m/s)! Gesetzliche Abdriftbestimmungen beachten.
+            </div>
+            <div style="font-size:11px; color:#166534; margin-top:3px;">
+                🌤️ <em>Wird bei GPS-Empfang automatisch über Live-Wetterdaten vor Ort befüllt.</em>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📝 Generelles Fahrer-Notizfeld -->
+    <div class="note-highlight">
+        <h3 style="margin-top:0; font-size:14px; color:#495057;">📝 Fahrer-Notizen & Bemerkungen</h3>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="driver-notes">Hinweise zum Einsatz (z.B. Bodenbeschaffenheit, Störungen, Übergabe):</label>
+            <textarea id="driver-notes" placeholder="Optionale Notizen für das Büro oder die Nachschicht eintragen..." oninput="persistCurrentSession()"></textarea>
         </div>
     </div>
 
@@ -515,7 +623,12 @@
 
     let implementWidths = {};
     let productMap = {};
+    let productListCache = [];
+    let productGroupsMap = {};
     let originalMasterDataXml = "";
+
+    // Wetter-Status
+    let lastWeatherFetchTime = 0;
 
     // Geofencing-Strukturen
     let fieldBoundaries = {};
@@ -530,6 +643,13 @@
     // Wake Lock & Audio Keep-Alive
     let wakeLockSentinel = null;
     let audioKeepAliveContext = null;
+
+    // Einheitliche deutsche A–Z Sortierung inklusive Umlaute und natürlicher Zahlenfolge
+    function alphabetSort(a, b, key = "name") {
+        const textA = (key ? a[key] : a) || "";
+        const textB = (key ? b[key] : b) || "";
+        return textA.localeCompare(textB, 'de', { numeric: true, sensitivity: 'base' });
+    }
 
     // Initialisierung beim Laden
     window.onload = function() {
@@ -585,6 +705,108 @@
     }
 
     // ==========================================
+    // 🌤️ GPS-WETTERBEDINGUNGEN & METEOROLOGIE (Open-Meteo API)
+    // ==========================================
+    function getWeatherDescription(code) {
+        const codes = {
+            0: "Klar / Sonnig",
+            1: "Leicht bewölkt",
+            2: "Teilweise bewölkt",
+            3: "Bedeckt",
+            45: "Nebel",
+            48: "Raureifnebel",
+            51: "Leichter Nieselregen",
+            53: "Mäßiger Nieselregen",
+            55: "Dichter Nieselregen",
+            61: "Leichter Regen",
+            63: "Mäßiger Regen",
+            65: "Starker Regen",
+            71: "Leichter Schneefall",
+            80: "Regenschauer",
+            95: "Gewitter"
+        };
+        return codes[code] || "Heiter";
+    }
+
+    function getWindDirectionText(deg) {
+        if (deg === undefined || deg === null) return "";
+        const directions = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+        return directions[Math.round(deg / 45) % 8];
+    }
+
+    async function fetchWeatherForLocation(lat, lon, auto = false) {
+        if (!lat || !lon) return;
+
+        // Auto-Drosselung (maximal alle 10 Minuten neu laden bei reinem Auto-Call)
+        const now = Date.now();
+        if (auto && (now - lastWeatherFetchTime < 600000)) return;
+
+        const weatherStatusTag = document.getElementById("weather-status-tag");
+        if (weatherStatusTag) weatherStatusTag.innerText = "⏳ Lädt...";
+
+        try {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("Wetterdienst antwortet nicht");
+            const data = await res.json();
+            const cur = data.current;
+
+            if (cur) {
+                lastWeatherFetchTime = now;
+                const temp = cur.temperature_2m;
+                const wind = cur.wind_speed_10m;
+                const windDir = cur.wind_direction_10m;
+                const humidity = cur.relative_humidity_2m;
+                const weatherDesc = getWeatherDescription(cur.weather_code);
+                const windDirText = getWindDirectionText(windDir);
+
+                const weatherString = `${weatherDesc}, ${temp}°C, Wind ${wind} km/h (${windDirText}), ${humidity}% LF`;
+
+                const weatherInput = document.getElementById("weather-conditions");
+                if (weatherInput && (!weatherInput.value || auto)) {
+                    weatherInput.value = weatherString;
+                    persistCurrentSession();
+                }
+
+                const badge = document.getElementById("weather-badge");
+                if (badge) {
+                    badge.innerText = `🌤️ ${temp}°C | 💨 ${wind} km/h ${windDirText}`;
+                }
+
+                const warningBox = document.getElementById("weather-warning");
+                if (warningBox) {
+                    if (wind > 18) {
+                        warningBox.style.display = "block";
+                        warningBox.innerText = `⚠️ Wind ${wind} km/h (> 5 m/s): Abdrift-Auflagen & Pufferzonen beachten!`;
+                    } else {
+                        warningBox.style.display = "none";
+                    }
+                }
+
+                if (weatherStatusTag) weatherStatusTag.innerText = "✅ GPS-Sync aktiv";
+                if (!auto) showDriverToast(`🌤️ Wetterdaten aktualisiert: ${temp}°C, ${wind} km/h Wind`, "#16a34a");
+            }
+        } catch (err) {
+            console.warn("Wetterabruf fehlgeschlagen:", err);
+            if (weatherStatusTag) weatherStatusTag.innerText = "⚠️ Offline";
+            if (!auto) showDriverToast("Wetter-Abruf fehlgeschlagen: Gerät offline?", "#e67e22");
+        }
+    }
+
+    function triggerManualWeatherFetch() {
+        if (lastPosition) {
+            fetchWeatherForLocation(lastPosition.lat, lastPosition.lon, false);
+        } else if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (p) => fetchWeatherForLocation(p.coords.latitude, p.coords.longitude, false),
+                (err) => showDriverToast("Keine GPS-Position für Wetterabruf verfügbar", "#e67e22")
+            );
+        } else {
+            showDriverToast("GPS nicht verfügbar", "#e67e22");
+        }
+    }
+
+    // ==========================================
     // ⚡ MANAGEMENT DER LETZTEN 3 KOMBINATIONEN
     // ==========================================
     function getRecentPresets() {
@@ -611,7 +833,6 @@
         const implId = implSel ? implSel.value : "";
         const implName = implSel && implSel.selectedIndex >= 0 ? implSel.options[implSel.selectedIndex].text : "";
 
-        // Nur speichern, wenn mindestens Traktor oder Anbaugerät gewählt ist
         if (!tractorId && !implId) return;
 
         const workingWidth = document.getElementById("working-width")?.value || "3.00";
@@ -619,6 +840,10 @@
         const productName = document.getElementById("product-name")?.value?.trim() || "";
         const productRate = document.getElementById("product-rate")?.value?.trim() || "";
         const productUnit = document.getElementById("product-unit")?.value || "kg/ha";
+        const productCatFilter = document.getElementById("product-category-filter")?.value || "ALL";
+
+        const ecStage = document.getElementById("ec-stage")?.value?.trim() || "";
+        const weatherConditions = document.getElementById("weather-conditions")?.value?.trim() || "";
 
         const newPreset = {
             driverId,
@@ -631,12 +856,14 @@
             taskCategory,
             productName,
             productRate,
-            productUnit
+            productUnit,
+            productCategoryFilter: productCatFilter,
+            ecStage,
+            weatherConditions
         };
 
         let presets = getRecentPresets();
 
-        // Duplikate (gleicher Traktor, Anbaugerät, Fahrer und Mittel) entfernen
         presets = presets.filter(p => !(
             p.tractorId === newPreset.tractorId &&
             p.implId === newPreset.implId &&
@@ -644,10 +871,8 @@
             p.productName === newPreset.productName
         ));
 
-        // Neue Kombination ganz vorne einfügen
         presets.unshift(newPreset);
 
-        // Auf maximal 3 Kombinationen begrenzen
         if (presets.length > 3) {
             presets = presets.slice(0, 3);
         }
@@ -688,6 +913,11 @@
                 productBadge = `<span class="preset-tag product">💊 ${p.productName}${rateText}</span>`;
             }
 
+            let psmBadge = "";
+            if (p.taskCategory === "Pflanzenschutz" && p.ecStage) {
+                psmBadge = `<span class="preset-tag psm">🛡️ ${p.ecStage}</span>`;
+            }
+
             chip.innerHTML = `
                 <div class="preset-main">
                     🚜 <span>${tractorDisp}</span> + <span>${implDisp}</span>
@@ -696,6 +926,7 @@
                     <span class="preset-tag">👤 ${driverDisp}</span>
                     <span class="preset-tag">📐 ${p.workingWidth} m</span>
                     ${productBadge}
+                    ${psmBadge}
                 </div>
             `;
             list.appendChild(chip);
@@ -709,32 +940,33 @@
         const p = presets[index];
         if (!p) return;
 
-        // Fahrer
         const driverSel = document.getElementById("driver-select");
         if (driverSel && p.driverId) {
             driverSel.value = p.driverId;
         }
 
-        // Traktor
         const tractorSel = document.getElementById("tractor-select");
         if (tractorSel && p.tractorId) {
             tractorSel.value = p.tractorId;
         }
 
-        // Anbaugerät
         const implSel = document.getElementById("implement-select");
         if (implSel && p.implId) {
             implSel.value = p.implId;
-            onImplementChanged(); // Aktualisiert auch Kategorie & Breite
+            onImplementChanged();
         }
 
-        // Arbeitsbreite überschreiben falls explizit gespeichert
         if (p.workingWidth) {
             const widthField = document.getElementById("working-width");
             if (widthField) widthField.value = p.workingWidth;
         }
 
-        // Produkt / Mitteldaten wiederherstellen
+        const prodCatFilter = document.getElementById("product-category-filter");
+        if (prodCatFilter && p.productCategoryFilter) {
+            prodCatFilter.value = p.productCategoryFilter;
+            populateProductDatalist(p.productCategoryFilter);
+        }
+
         const prodNameInput = document.getElementById("product-name");
         const prodRateInput = document.getElementById("product-rate");
         const prodUnitSelect = document.getElementById("product-unit");
@@ -743,12 +975,21 @@
             if (prodNameInput) prodNameInput.value = p.productName;
             if (prodRateInput) prodRateInput.value = p.productRate || "";
             if (prodUnitSelect && p.productUnit) prodUnitSelect.value = p.productUnit;
-            // Produkt-Sektion sichtbar schalten
             const prodSec = document.getElementById("product-section");
             if (prodSec) prodSec.style.display = "block";
         } else {
             if (prodNameInput) prodNameInput.value = "";
             if (prodRateInput) prodRateInput.value = "";
+        }
+
+        if (p.ecStage) {
+            const ecInput = document.getElementById("ec-stage");
+            if (ecInput) ecInput.value = p.ecStage;
+        }
+
+        if (p.weatherConditions) {
+            const weatherInput = document.getElementById("weather-conditions");
+            if (weatherInput) weatherInput.value = p.weatherConditions;
         }
 
         showDriverToast(`⚡ Kombination geladen: ${p.tractorName || 'Traktor'} + ${p.implName || 'Gerät'}`, "#2980b9");
@@ -771,7 +1012,7 @@
                 wakeLockSentinel = await navigator.wakeLock.request('screen');
                 console.log("Screen Wake Lock aktiv.");
                 wakeLockSentinel.addEventListener('release', () => {
-                    console.log("Screen Wake Lock wurde freigegeben.");
+                    console.log("Screen Wake Lock freigegeben.");
                 });
             }
         } catch (err) {
@@ -812,7 +1053,19 @@
 
     // 💾 Automatischer Crash-Schutz
     function persistCurrentSession() {
-        if (!startTimestamp) return;
+        const driverNotes = document.getElementById("driver-notes")?.value || "";
+        const ecStage = document.getElementById("ec-stage")?.value || "";
+        const weatherConditions = document.getElementById("weather-conditions")?.value || "";
+
+        if (!startTimestamp) {
+            try {
+                localStorage.setItem("agriDraftNotes", driverNotes);
+                localStorage.setItem("agriDraftEcStage", ecStage);
+                localStorage.setItem("agriDraftWeather", weatherConditions);
+            } catch(e){}
+            return;
+        }
+
         const sessionData = {
             startTimestamp,
             startTimeIso,
@@ -829,7 +1082,10 @@
             selectedField: document.getElementById("field-select")?.value || "",
             driver: document.getElementById("driver-select")?.value || "",
             tractor: document.getElementById("tractor-select")?.value || "",
-            implement: document.getElementById("implement-select")?.value || ""
+            implement: document.getElementById("implement-select")?.value || "",
+            driverNotes: driverNotes,
+            ecStage: ecStage,
+            weatherConditions: weatherConditions
         };
         try {
             localStorage.setItem("activeTrackingSession", JSON.stringify(sessionData));
@@ -846,6 +1102,19 @@
         const saved = localStorage.getItem("activeTrackingSession");
         if (saved) {
             document.getElementById("recovery-box").style.display = "block";
+        } else {
+            const draft = localStorage.getItem("agriDraftNotes");
+            if (draft && document.getElementById("driver-notes")) {
+                document.getElementById("driver-notes").value = draft;
+            }
+            const draftEc = localStorage.getItem("agriDraftEcStage");
+            if (draftEc && document.getElementById("ec-stage")) {
+                document.getElementById("ec-stage").value = draftEc;
+            }
+            const draftWeather = localStorage.getItem("agriDraftWeather");
+            if (draftWeather && document.getElementById("weather-conditions")) {
+                document.getElementById("weather-conditions").value = draftWeather;
+            }
         }
     }
 
@@ -875,7 +1144,19 @@
             if (data.selectedField) document.getElementById("field-select").value = data.selectedField;
             if (data.driver) document.getElementById("driver-select").value = data.driver;
             if (data.tractor) document.getElementById("tractor-select").value = data.tractor;
-            if (data.implement) document.getElementById("implement-select").value = data.implement;
+            if (data.implement) {
+                document.getElementById("implement-select").value = data.implement;
+                onImplementChanged();
+            }
+            if (data.driverNotes && document.getElementById("driver-notes")) {
+                document.getElementById("driver-notes").value = data.driverNotes;
+            }
+            if (data.ecStage && document.getElementById("ec-stage")) {
+                document.getElementById("ec-stage").value = data.ecStage;
+            }
+            if (data.weatherConditions && document.getElementById("weather-conditions")) {
+                document.getElementById("weather-conditions").value = data.weatherConditions;
+            }
 
             document.getElementById("recovery-box").style.display = "none";
             startTask(true);
@@ -931,19 +1212,40 @@
         const selectedText = select.options[select.selectedIndex].text;
         const selectedTextLower = selectedText.toLowerCase();
         const categoryField = document.getElementById("task-category");
+        const categoryFilter = document.getElementById("product-category-filter");
 
-        if (selectedTextLower.includes("spritze") || selectedTextLower.includes("leeb")) {
+        const isPflanzenschutz = selectedTextLower.includes("spritze") || selectedTextLower.includes("leeb") || selectedTextLower.includes("feldspritze") || selectedTextLower.includes("crop sprayer") || selectedTextLower.includes("ux");
+
+        if (isPflanzenschutz) {
             categoryField.value = "Pflanzenschutz";
-        } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts")) {
+            if (categoryFilter) {
+                categoryFilter.value = "CROP_PROTECTION";
+                populateProductDatalist("CROP_PROTECTION");
+            }
+        } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts") || selectedTextLower.includes("fertilizer")) {
             categoryField.value = "Düngung";
+            if (categoryFilter) {
+                categoryFilter.value = "FERTILIZER";
+                populateProductDatalist("FERTILIZER");
+            }
         } else if (selectedTextLower.includes("drill") || selectedTextLower.includes("sämaschine") || selectedTextLower.includes("precea") || selectedTextLower.includes("cirrus") || selectedTextLower.includes("solitär")) {
             categoryField.value = "Aussaat";
+            if (categoryFilter) {
+                categoryFilter.value = "SEEDS";
+                populateProductDatalist("SEEDS");
+            }
         } else if (selectedTextLower.includes("lexion") || selectedTextLower.includes("jaguar") || selectedTextLower.includes("rexor")) {
             categoryField.value = "Ernte";
-        } else if (selectedTextLower.includes("grubber") || selectedTextLower.includes("egge") || selectedTextLower.includes("mulcher") || selectedTextLower.includes("fräse") || selectedTextLower.includes("catros") || selectedTextLower.includes("fortis") || selectedTextLower.includes("swifter")) {
-            categoryField.value = "Bodenbearbeitung";
+            if (categoryFilter) {
+                categoryFilter.value = "ALL";
+                populateProductDatalist("ALL");
+            }
         } else {
             categoryField.value = "Bodenbearbeitung";
+            if (categoryFilter) {
+                categoryFilter.value = "ALL";
+                populateProductDatalist("ALL");
+            }
         }
 
         if (implementWidths[selectedId]) {
@@ -961,11 +1263,90 @@
             }
         }
 
-        const section = document.getElementById("product-section");
+        const productSection = document.getElementById("product-section");
+        const cropProtSection = document.getElementById("crop-protection-section");
+
         if (categoryField.value === "Pflanzenschutz" || categoryField.value === "Düngung" || categoryField.value === "Aussaat") {
-            section.style.display = "block";
+            productSection.style.display = "block";
         } else {
-            section.style.display = "none";
+            productSection.style.display = "none";
+        }
+
+        // 🛡️ Pflanzenschutz-Bereich einblenden + Wetter ggf. sofort anstoßen
+        if (categoryField.value === "Pflanzenschutz") {
+            cropProtSection.style.display = "block";
+            if (lastPosition) {
+                fetchWeatherForLocation(lastPosition.lat, lastPosition.lon, true);
+            }
+        } else {
+            cropProtSection.style.display = "none";
+        }
+    }
+
+    // ==========================================
+    // 🏷️ KATEGORIE-FILTER FÜR BETRIEBSMITTEL
+    // ==========================================
+    function determineProductCategory(pdtElement, name) {
+        const pgpRef = pdtElement.getAttribute("C");
+        if (pgpRef && productGroupsMap[pgpRef]) {
+            const groupName = productGroupsMap[pgpRef].toLowerCase();
+            if (groupName.includes("düng") || groupName.includes("fertiliz")) return "FERTILIZER";
+            if (groupName.includes("pflanz") || groupName.includes("schutz") || groupName.includes("pest") || groupName.includes("herbi") || groupName.includes("fungi")) return "CROP_PROTECTION";
+            if (groupName.includes("saat") || groupName.includes("seed") || groupName.includes("sorte")) return "SEEDS";
+        }
+
+        const lower = name.toLowerCase();
+        if (lower.includes("dünger") || lower.includes("harnstoff") || lower.includes("kas") || lower.includes("dap") || lower.includes("npk") || lower.includes("kalk") || lower.includes("kali") || lower.includes("phosphat") || lower.includes("gülle") || lower.includes("stickstoff")) {
+            return "FERTILIZER";
+        }
+        if (lower.includes("herbizid") || lower.includes("fungizid") || lower.includes("insektizid") || lower.includes("beize") || lower.includes("glyphos") || lower.includes("roundup") || lower.includes("adengo") || lower.includes("prosaro") || lower.includes("spritz") || lower.includes("caramba") || lower.includes("input")) {
+            return "CROP_PROTECTION";
+        }
+        if (lower.includes("weizen") || lower.includes("gerste") || lower.includes("raps") || lower.includes("mais") || lower.includes("roggen") || lower.includes("hafer") || lower.includes("saat") || lower.includes("sorte") || lower.includes("erbse") || lower.includes("soja") || lower.includes("klee")) {
+            return "SEEDS";
+        }
+
+        return "OTHER";
+    }
+
+    function onProductCategoryFilterChanged() {
+        const filterVal = document.getElementById("product-category-filter")?.value || "ALL";
+        populateProductDatalist(filterVal);
+    }
+
+    function populateProductDatalist(categoryFilter = "ALL") {
+        const productList = document.getElementById("product-list");
+        const countBadge = document.getElementById("product-count-badge");
+        if (!productList) return;
+
+        productList.innerHTML = "";
+
+        const filtered = productListCache.filter(item => {
+            if (categoryFilter === "ALL") return true;
+            return item.category === categoryFilter;
+        });
+
+        filtered.forEach(prod => {
+            const opt = document.createElement("option");
+            opt.value = prod.name;
+            let icon = "📦";
+            if (prod.category === "FERTILIZER") icon = "🌱 Dünger";
+            else if (prod.category === "CROP_PROTECTION") icon = "🛡️ PSM";
+            else if (prod.category === "SEEDS") icon = "🌾 Saat";
+            opt.label = `${icon} | ${prod.name}`;
+            productList.appendChild(opt);
+        });
+
+        if (countBadge) {
+            const catName = {
+                "ALL": "Alle",
+                "FERTILIZER": "Dünger",
+                "CROP_PROTECTION": "Pflanzenschutz",
+                "SEEDS": "Saatgut",
+                "OTHER": "Sonstige"
+            }[categoryFilter] || "Gefiltert";
+
+            countBadge.innerText = `🔤 ${filtered.length} ${catName} (A–Z)`;
         }
     }
 
@@ -974,6 +1355,11 @@
         if (!select || select.selectedIndex === -1) return;
         const selectedId = select.value;
         const selectedText = select.options[select.selectedIndex].text;
+
+        const sortIndicator = document.getElementById("field-sort-indicator");
+        if (sortIndicator) {
+            sortIndicator.innerText = selectedId ? "👤 Manuell gewählt" : "🔤 Alphabetisch (A–Z)";
+        }
 
         if (watchId !== null && selectedId) {
             const timestamp = new Date().toISOString();
@@ -1039,17 +1425,28 @@
         if (!autoGeofenceEnabled) return;
 
         const detectedId = detectFieldByPosition(lat, lon);
-        if (!detectedId) return;
+        const sortIndicator = document.getElementById("field-sort-indicator");
+
+        if (!detectedId) {
+            if (sortIndicator) {
+                sortIndicator.innerText = "🔤 Alphabetisch (A–Z)";
+            }
+            return;
+        }
 
         const fieldSelect = document.getElementById("field-select");
         const currentFieldId = fieldSelect ? fieldSelect.value : "";
 
         if (detectedId !== currentFieldId) {
             const fieldName = fieldLookup[detectedId] || `Schlag ${detectedId}`;
-            console.log(`[GEOFENCE] Automatischer Schlagwechsel erkannt: ${fieldName} (${detectedId})`);
+            console.log(`[GEOFENCE] Automatischer Schlagwechsel: ${fieldName} (${detectedId})`);
 
             if (fieldSelect) {
                 fieldSelect.value = detectedId;
+            }
+
+            if (sortIndicator) {
+                sortIndicator.innerText = `🛰️ GPS: ${fieldName.split(' ')[0]}`;
             }
 
             drawFieldBoundary(detectedId);
@@ -1159,7 +1556,7 @@
 
             const serializer = new XMLSerializer();
             let masterXmlBuffer = "";
-            const tagsToPreserve = ["FRM", "WKR", "PDT", "PFD", "DVC", "CPC"];
+            const tagsToPreserve = ["FRM", "WKR", "PDT", "PGP", "PFD", "DVC", "CPC"];
             tagsToPreserve.forEach(tagName => {
                 const elements = xmlDoc.getElementsByTagName(tagName);
                 for (let i = 0; i < elements.length; i++) {
@@ -1168,32 +1565,45 @@
             });
             originalMasterDataXml = masterXmlBuffer;
 
-            // WKR (Mitarbeiter)
+            // 0. PGP (Product Groups) einlesen
+            const pgpElements = xmlDoc.getElementsByTagName("PGP");
+            productGroupsMap = {};
+            for (let i = 0; i < pgpElements.length; i++) {
+                const id = pgpElements[i].getAttribute("A") || `PGP${i+1}`;
+                const designator = pgpElements[i].getAttribute("B") || "";
+                productGroupsMap[id] = designator;
+            }
+
+            // 1. WKR (Mitarbeiter) alphabetisch einlesen
             const wkrElements = xmlDoc.getElementsByTagName("WKR");
-            const driverSelect = document.getElementById("driver-select");
-            driverSelect.innerHTML = '<option value="">-- Fahrer wählen --</option>';
-            for(let i=0; i<wkrElements.length; i++) {
+            let drivers = [];
+            for (let i = 0; i < wkrElements.length; i++) {
                 const lastName = wkrElements[i].getAttribute("B") || "";
                 const firstName = wkrElements[i].getAttribute("C") || "";
                 const name = firstName ? firstName + " " + lastName : lastName;
-                const id = wkrElements[i].getAttribute("A") || "WKR" + (i+1);
-                driverSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
+                const id = wkrElements[i].getAttribute("A") || "WKR" + (i + 1);
+                drivers.push({ id, name: name.trim() || `Fahrer ${i + 1}` });
             }
+            drivers.sort((a, b) => alphabetSort(a, b, "name"));
 
-            // PFD & Feldgrenzen einlesen
+            const driverSelect = document.getElementById("driver-select");
+            driverSelect.innerHTML = '<option value="">-- Fahrer wählen (A–Z) --</option>';
+            drivers.forEach(d => {
+                driverSelect.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+            });
+
+            // 2. PFD (Schläge) alphabetisch einlesen
             const pfdElements = xmlDoc.getElementsByTagName("PFD");
-            const fieldSelect = document.getElementById("field-select");
-            fieldSelect.innerHTML = '<option value="">-- Schlag wählen --</option>';
             fieldBoundaries = {};
             fieldLookup = {};
+            let fields = [];
 
-            for(let i=0; i<pfdElements.length; i++) {
-                const name = pfdElements[i].getAttribute("C") || "Schlag " + (i+1);
+            for (let i = 0; i < pfdElements.length; i++) {
+                const name = pfdElements[i].getAttribute("C") || "Schlag " + (i + 1);
                 const code = pfdElements[i].getAttribute("B") || "";
-                const id = pfdElements[i].getAttribute("A") || "PFD" + (i+1);
-                const displayName = code ? name + " [" + code + "]" : name;
+                const id = pfdElements[i].getAttribute("A") || "PFD" + (i + 1);
+                const displayName = code ? `${name} [${code}]` : name;
                 fieldLookup[id] = displayName;
-                fieldSelect.innerHTML += '<option value="' + id + '">' + displayName + '</option>';
 
                 const plnElements = pfdElements[i].getElementsByTagName("PLN");
                 fieldBoundaries[id] = { polygons: [], bounds: [] };
@@ -1215,38 +1625,52 @@
                         }
                     }
                 }
+
+                fields.push({ id, name: displayName });
             }
 
-            // PDT (Produkte)
+            fields.sort((a, b) => alphabetSort(a, b, "name"));
+
+            const fieldSelect = document.getElementById("field-select");
+            fieldSelect.innerHTML = '<option value="">-- Schlag wählen (A–Z) --</option>';
+            fields.forEach(f => {
+                fieldSelect.innerHTML += `<option value="${f.id}">${f.name}</option>`;
+            });
+
+            // 3. PDT (Betriebsmittel) alphabetisch & kategorisiert einlesen
             const pdtElements = xmlDoc.getElementsByTagName("PDT");
-            const productList = document.getElementById("product-list");
-            if (productList) {
-                productList.innerHTML = "";
-                productMap = {};
-                for(let i=0; i<pdtElements.length; i++) {
-                    const name = pdtElements[i].getAttribute("B") || "Produkt " + (i+1);
-                    const id = pdtElements[i].getAttribute("A") || "PDT" + (i+1);
-                    productMap[name] = id;
-                    productList.innerHTML += '<option value="' + name + '"></option>';
-                }
+            productMap = {};
+            productListCache = [];
+
+            for (let i = 0; i < pdtElements.length; i++) {
+                const name = (pdtElements[i].getAttribute("B") || "Produkt " + (i + 1)).trim();
+                const id = pdtElements[i].getAttribute("A") || "PDT" + (i + 1);
+                const category = determineProductCategory(pdtElements[i], name);
+
+                productMap[name] = id;
+                productListCache.push({ id, name, category });
             }
 
-            // DVC (Geräte & Maschinen)
-            const dvcElements = xmlDoc.getElementsByTagName("DVC");
-            const tractorSelect = document.getElementById("tractor-select");
-            const implementSelect = document.getElementById("implement-select");
-            tractorSelect.innerHTML = '<option value="">-- Traktor wählen --</option>';
-            implementSelect.innerHTML = '<option value="">-- Anbaugerät wählen --</option>';
-            implementWidths = {};
+            productListCache.sort((a, b) => alphabetSort(a, b, "name"));
 
-            for(let i=0; i<dvcElements.length; i++) {
-                const name = dvcElements[i].getAttribute("B") || "Maschine " + (i+1);
-                const id = dvcElements[i].getAttribute("A") || "DVC" + (i+1);
-                tractorSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
-                implementSelect.innerHTML += '<option value="' + id + '">' + name + '</option>';
+            const curFilter = document.getElementById("product-category-filter")?.value || "ALL";
+            populateProductDatalist(curFilter);
+
+            // 4. DVC (Geräte & Maschinen) alphabetisch einlesen
+            const dvcElements = xmlDoc.getElementsByTagName("DVC");
+            implementWidths = {};
+            let tractors = [];
+            let implementsList = [];
+
+            for (let i = 0; i < dvcElements.length; i++) {
+                const name = (dvcElements[i].getAttribute("B") || "Maschine " + (i + 1)).trim();
+                const id = dvcElements[i].getAttribute("A") || "DVC" + (i + 1);
+
+                tractors.push({ id, name });
+                implementsList.push({ id, name });
 
                 const dptElements = dvcElements[i].getElementsByTagName("DPT");
-                for(let j=0; j<dptElements.length; j++) {
+                for (let j = 0; j < dptElements.length; j++) {
                     const ddi = dptElements[j].getAttribute("A");
                     const value = parseInt(dptElements[j].getAttribute("B"));
                     if (ddi === "0115" || ddi === "115") {
@@ -1255,8 +1679,25 @@
                 }
             }
 
+            tractors.sort((a, b) => alphabetSort(a, b, "name"));
+            implementsList.sort((a, b) => alphabetSort(a, b, "name"));
+
+            const tractorSelect = document.getElementById("tractor-select");
+            const implementSelect = document.getElementById("implement-select");
+
+            tractorSelect.innerHTML = '<option value="">-- Traktor wählen (A–Z) --</option>';
+            implementSelect.innerHTML = '<option value="">-- Anbaugerät wählen (A–Z) --</option>';
+
+            tractors.forEach(t => {
+                tractorSelect.innerHTML += `<option value="${t.id}">${t.name}</option>`;
+            });
+
+            implementsList.forEach(imp => {
+                implementSelect.innerHTML += `<option value="${imp.id}">${imp.name}</option>`;
+            });
+
             if (!isFromCache) {
-                showDriverToast("✅ TASKDATA.XML gespeichert!", "#27ae60");
+                showDriverToast(`✅ TASKDATA.XML gespeichert (${productListCache.length} Betriebsmittel geladen)!`, "#27ae60");
             }
             selectTractorByName(getQueryParam("autoTractor"));
             renderRecentPresets();
@@ -1322,7 +1763,6 @@
         const fieldSelect = document.getElementById("field-select");
         let initialFieldId = fieldSelect ? fieldSelect.value : "";
 
-        // 💾 Aktuelle Gerätekombination & Produkt sofort als Preset merken
         saveCurrentAsPreset();
 
         document.getElementById("start-btn").style.display = "none";
@@ -1355,7 +1795,6 @@
 
         document.getElementById("stat-activity").innerText = currentActivityState;
 
-        // Systemwachhalter aktivieren
         requestWakeLock();
         startSilentAudioKeepAlive();
 
@@ -1372,6 +1811,12 @@
 
                 // 🛰️ Geofencing Prüfung
                 handleGeofencing(lat, lon);
+
+                // 🌤️ Automatischer Wetterabruf für Pflanzenschutz
+                const cat = document.getElementById("task-category")?.value;
+                if (cat === "Pflanzenschutz") {
+                    fetchWeatherForLocation(lat, lon, true);
+                }
 
                 const currentFieldSelect = document.getElementById("field-select");
                 const currentField = currentFieldSelect ? currentFieldSelect.value : "";
@@ -1429,7 +1874,7 @@
                     }
                 }
 
-                // Alle 10 GPS-Punkte in LocalStorage absichern
+                // Alle 10 GPS-Punkte in LocalStorage sichern
                 if (routePoints.length % 10 === 0) {
                     persistCurrentSession();
                 }
@@ -1538,6 +1983,7 @@
             cdHeader[22] = (size >>> 16) & 0xFF; cdHeader[23] = (size >>> 24) & 0xFF;
             cdHeader[24] = size & 0xFF; cdHeader[25] = (size >>> 8) & 0xFF;
             cdHeader[26] = nameBytes.length & 0xFF; cdHeader[27] = (nameBytes.length >>> 8) & 0xFF;
+            cdHeader[28] = nameBytes.length & 0xFF; cdHeader[29] = (nameBytes.length >>> 8) & 0xFF;
             cdHeader[42] = loc.offset & 0xFF; cdHeader[43] = (loc.offset >>> 8) & 0xFF;
             cdHeader[44] = (loc.offset >>> 16) & 0xFF; cdHeader[45] = (loc.offset >>> 24) & 0xFF;
             cdHeader.set(nameBytes, 46);
@@ -1610,11 +2056,15 @@
         const implementName = implementSelect.options[implementSelect.selectedIndex]?.text || "Gerät";
 
         const workingWidth = parseFloat(document.getElementById("working-width").value) || 3.0;
-        const productName = document.getElementById("product-name").value || "Keines";
+        const taskCategory = document.getElementById("task-category")?.value || "Bodenbearbeitung";
+        const productName = document.getElementById("product-name").value.trim() || "Keines";
         const productRate = document.getElementById("product-rate").value || "0";
         const productUnit = document.getElementById("product-unit").value;
+        const driverNotes = document.getElementById("driver-notes")?.value?.trim() || "";
 
-        // Preset auch beim Abschluss nochmals verifizieren
+        const ecStage = document.getElementById("ec-stage")?.value?.trim() || "";
+        const weatherConditions = document.getElementById("weather-conditions")?.value?.trim() || "";
+
         saveCurrentAsPreset();
 
         let pdtId = "PDT1";
@@ -1627,6 +2077,18 @@
             const currentField = document.getElementById("field-select").value;
             if (currentField) visitedFields.push(currentField);
         }
+
+        // XML-Hilfsfunktion
+        const escapeXml = (str) => (str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&apos;');
+
+        const safeNotesXml = escapeXml(driverNotes);
+        const safeEcXml = escapeXml(ecStage);
+        const safeWeatherXml = escapeXml(weatherConditions);
 
         let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
         taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
@@ -1655,6 +2117,20 @@
                 taskDataXml += '    <PAN A="' + pdtId + '">\n';
                 taskDataXml += '      <ASP A="' + productRate + '" B="1" />\n';
                 taskDataXml += '    </PAN>\n';
+            }
+
+            if (safeNotesXml) {
+                taskDataXml += '    <OTR A="Notiz" B="' + safeNotesXml + '" />\n';
+            }
+
+            // ISOXML Registrierung für Pflanzenschutz
+            if (taskCategory === "Pflanzenschutz") {
+                if (safeEcXml) {
+                    taskDataXml += '    <OTR A="EC-Stadium" B="' + safeEcXml + '" />\n';
+                }
+                if (safeWeatherXml) {
+                    taskDataXml += '    <OTR A="Wetter" B="' + safeWeatherXml + '" />\n';
+                }
             }
 
             stateLogs.forEach((log, sIdx) => {
@@ -1707,6 +2183,17 @@
 
         clearPersistedSession();
 
+        const notesReportSection = driverNotes ? `\n----------------------------------------\n📝 FAHRER-NOTIZEN:\n"${driverNotes}"\n` : "";
+
+        let psmReportSection = "";
+        if (taskCategory === "Pflanzenschutz") {
+            psmReportSection =
+                `\n----------------------------------------\n` +
+                `🛡️ PFLANZENSCHUTZ-DOKUMENTATION:\n` +
+                (ecStage ? `- Entwicklungsstadium: ${ecStage}\n` : "") +
+                (weatherConditions ? `- Witterung / Wetter: ${weatherConditions}\n` : "");
+        }
+
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [zipFile] })) {
             try {
                 const reportText =
@@ -1724,10 +2211,13 @@
                     `- Fahrer: ${driverName}\n` +
                     `- Traktor: ${tractorName}\n` +
                     `- Anbaugerät: ${implementName} (${workingWidth.toFixed(2)} m)\n` +
+                    `- Arbeitsart: ${taskCategory}\n` +
                     `- Bearbeitete Schläge: ${visitedFields.map(f => fieldLookup[f] || f).join(", ")}\n` +
                     `- Bearbeitete Gesamtfläche: ${areaHectares} ha\n` +
-                    `- Ausgebrachtes Mittel: ${productName} (${productRate} ${productUnit})\n\n` +
-                    `Die "TASKDATA.ZIP" ist direkt an diese Nachricht angehängt!`;
+                    `- Ausgebrachtes Mittel: ${productName} (${productRate} ${productUnit})\n` +
+                    psmReportSection +
+                    notesReportSection +
+                    `\nDie "TASKDATA.ZIP" ist direkt an diese Nachricht angehängt!`;
 
                 await navigator.share({
                     files: [zipFile],
@@ -1756,7 +2246,9 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
-        alert(`Einsatz beendet!\nBearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${document.getElementById("stat-duration").innerText}\n- Arbeit (Netto): ${document.getElementById("stat-work-time").innerText}`);
+        const notes = document.getElementById("driver-notes")?.value?.trim() || "";
+        const noteMsg = notes ? `\n\nNotiz:\n"${notes}"` : "";
+        alert(`Einsatz beendet!\nBearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${document.getElementById("stat-duration").innerText}\n- Arbeit (Netto): ${document.getElementById("stat-work-time").innerText}${noteMsg}`);
     }
 </script>
 </body>
