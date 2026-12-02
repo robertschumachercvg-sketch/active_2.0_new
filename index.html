@@ -669,6 +669,10 @@
     let productGroupsMap = {};
     let originalMasterDataXml = "";
 
+    // IDs für Kunden- & Betriebs-Matching
+    let activeCustomerId = "CTR1";
+    let activeFarmId = "FRM1";
+
     // Wetter-Status & Manuelle Übersteuerung
     let lastWeatherFetchTime = 0;
     let userModifiedWeather = false;
@@ -1620,7 +1624,8 @@
 
             const serializer = new XMLSerializer();
             let masterXmlBuffer = "";
-            const tagsToPreserve = ["FRM", "WKR", "PDT", "PGP", "PFD", "DVC", "CPC"];
+            // WICHTIG: Auch CTR (Customer) und FRM (Farm) zwingend erhalten
+            const tagsToPreserve = ["CTR", "FRM", "WKR", "PDT", "PGP", "PFD", "DVC", "CPC"];
             tagsToPreserve.forEach(tagName => {
                 const elements = xmlDoc.getElementsByTagName(tagName);
                 for (let i = 0; i < elements.length; i++) {
@@ -1628,6 +1633,16 @@
                 }
             });
             originalMasterDataXml = masterXmlBuffer;
+
+            // Kunden- & Betriebs-IDs ermitteln (für sauberes FMIS-Matching)
+            const ctrElements = xmlDoc.getElementsByTagName("CTR");
+            if (ctrElements.length > 0) {
+                activeCustomerId = ctrElements[0].getAttribute("A") || "CTR1";
+            }
+            const frmElements = xmlDoc.getElementsByTagName("FRM");
+            if (frmElements.length > 0) {
+                activeFarmId = frmElements[0].getAttribute("A") || "FRM1";
+            }
 
             // 0. PGP (Product Groups)
             const pgpElements = xmlDoc.getElementsByTagName("PGP");
@@ -2153,7 +2168,8 @@
         if (originalMasterDataXml !== "") {
             taskDataXml += originalMasterDataXml;
         } else {
-            taskDataXml += '  <CTR ID="CTR1" A="Fahrer" />\n';
+            taskDataXml += '  <CTR ID="' + activeCustomerId + '" A="Kunde" />\n';
+            taskDataXml += '  <FRM ID="' + activeFarmId + '" A="Betrieb" />\n';
             if (productName !== "Keines") {
                 taskDataXml += '  <PDT ID="' + pdtId + '" A="' + productName + '">\n';
                 taskDataXml += '    <ASP A="' + productRate + '" B="1" />\n';
@@ -2165,7 +2181,9 @@
             const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
             const taskDesignator = "Task_Schlag_" + fId;
 
-            taskDataXml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="COPY_' + taskDesignator + '" D="FRM10" E="' + fId + '" G="3">\n';
+            // FIX: G="4" (Completed) damit das FMIS den Auftrag als abgeschlossen & importierbar erkennt!
+            // Zudem sauberes Matching über Kunde B/C und Betrieb C/D
+            taskDataXml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="' + activeCustomerId + '" C="' + activeFarmId + '" D="' + fId + '" G="4">\n';
             taskDataXml += '    <DAN A="' + tractorId + '" />\n';
             taskDataXml += '    <DAN A="' + implementId + '" />\n';
             taskDataXml += '    <WAN A="' + driverId + '" />\n';
@@ -2273,7 +2291,7 @@
                     `- Ausgebrachtes Mittel: ${productName} (${productRate} ${productUnit})\n` +
                     psmReportSection +
                     notesReportSection +
-                    `\nDie "TASKDATA.ZIP" ist direkt an diese Nachricht angehängt!`;
+                    `\nDie "TASKDATA.ZIP" ist direkt an diese Nachricht angehängt und für den FMIS-Import freigegeben!`;
 
                 await navigator.share({
                     files: [zipFile],
