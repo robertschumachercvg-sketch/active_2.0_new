@@ -2162,35 +2162,63 @@
         const safeEcXml = escapeXml(ecStage);
         const safeWeatherXml = escapeXml(weatherConditions);
 
+        // ISOXML Tätigkeits-Katalogisierung (CPC)
+        let cpcId = "CPC1";
+        let cpcCode = "SOIL_CULTIVATION";
+        if (taskCategory === "Pflanzenschutz") {
+            cpcId = "CPC2";
+            cpcCode = "PLANT_PROTECTION";
+        } else if (taskCategory === "Aussaat") {
+            cpcId = "CPC3";
+            cpcCode = "SOWING";
+        } else if (taskCategory === "Düngung") {
+            cpcId = "CPC4";
+            cpcCode = "FERTILIZATION";
+        } else if (taskCategory === "Ernte") {
+            cpcId = "CPC5";
+            cpcCode = "HARVEST_AND_GRASSLAND";
+        }
+
         let taskDataXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
-        taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="1">\n';
+        taskDataXml += '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" ManagementSoftwareManufacturer="CLAAS connect" ManagementSoftwareVersion="1.0.0" DataTransferOrigin="1">\n';
 
         if (originalMasterDataXml !== "") {
             taskDataXml += originalMasterDataXml;
         } else {
-            taskDataXml += '  <CTR ID="' + activeCustomerId + '" A="Kunde" />\n';
-            taskDataXml += '  <FRM ID="' + activeFarmId + '" A="Betrieb" />\n';
+            taskDataXml += '  <CTR A="' + activeCustomerId + '" B="Kunde" />\n';
+            taskDataXml += '  <FRM A="' + activeFarmId + '" B="Betrieb" I="' + activeCustomerId + '" />\n';
             if (productName !== "Keines") {
-                taskDataXml += '  <PDT ID="' + pdtId + '" A="' + productName + '">\n';
+                taskDataXml += '  <PDT A="' + pdtId + '" B="' + escapeXml(productName) + '" E="0048" F="1">\n';
                 taskDataXml += '    <ASP A="' + productRate + '" B="1" />\n';
                 taskDataXml += '  </PDT>\n';
             }
         }
 
+        // Standardkonforme Cultural Practice Definition
+        taskDataXml += '  <CPC A="' + cpcId + '" B="' + cpcCode + '" />\n';
+
         visitedFields.forEach((fId, idx) => {
             const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
-            const taskDesignator = "Task_Schlag_" + fId;
+            const fieldObj = fieldLookup[fId] || `Schlag ${fId}`;
+            const taskDesignator = escapeXml(taskCategory);
 
-            // FIX: G="4" (Completed) damit das FMIS den Auftrag als abgeschlossen & importierbar erkennt!
-            // Zudem sauberes Matching über Kunde B/C und Betrieb C/D
-            taskDataXml += '  <TSK ID="TSK' + String(idx+1).padStart(4, '0') + '" A="' + taskDesignator + '" B="' + activeCustomerId + '" C="' + activeFarmId + '" D="' + fId + '" G="4">\n';
-            taskDataXml += '    <DAN A="' + tractorId + '" />\n';
-            taskDataXml += '    <DAN A="' + implementId + '" />\n';
-            taskDataXml += '    <WAN A="' + driverId + '" />\n';
+            // NORM-KONFORM: A=TSK ID, B=Vorgangsname, E=PartfieldId (PFD), F=WorkerId (WKR), G=4 (Completed)
+            taskDataXml += '  <TSK A="TSK' + (idx+1) + '" B="' + taskDesignator + '" E="' + fId + '" F="' + driverId + '" G="4">\n';
+            
+            // Maschinen-Zuordnung nach Norm
+            taskDataXml += '    <DAN A="DVC1_SER" C="' + tractorId + '">\n';
+            taskDataXml += '      <ASP A="' + startTimeIso + '" D="4" />\n';
+            taskDataXml += '    </DAN>\n';
+            taskDataXml += '    <DAN A="DVC2_SER" C="' + implementId + '">\n';
+            taskDataXml += '      <ASP A="' + startTimeIso + '" D="4" />\n';
+            taskDataXml += '    </DAN>\n';
+
+            // Vorgangstyp verknüpfen (verhindert "Kein Vorgangstyp" im FMIS!)
+            taskDataXml += '    <OTP A="' + cpcId + '" />\n';
 
             if (productName !== "Keines") {
-                taskDataXml += '    <PAN A="' + pdtId + '">\n';
-                taskDataXml += '      <ASP A="' + productRate + '" B="1" />\n';
+                taskDataXml += '    <PAN A="' + pdtId + '" E="DET10">\n';
+                taskDataXml += '      <ASP A="' + startTimeIso + '" D="4" />\n';
                 taskDataXml += '    </PAN>\n';
             }
 
@@ -2207,21 +2235,18 @@
                 }
             }
 
-            stateLogs.forEach((log, sIdx) => {
-                const nextLog = stateLogs[sIdx + 1];
-                const startTime = log.time;
-                const stopTime = nextLog ? nextLog.time : endTimeIso;
-
-                let isoxmlType = "1";
-                if (log.state === "Pause" || log.state === "Wartezeit") isoxmlType = "2";
-                if (log.state === "Rüstzeit") isoxmlType = "3";
-
-                taskDataXml += '    <TIM A="' + startTime + '" B="' + stopTime + '" C="' + isoxmlType + '" />\n';
-            });
+            // Initiale 1-Sekunden-Marke & Hauptzeit nach ISO-Standard D="4"
+            taskDataXml += '    <TIM A="' + startTimeIso + '" B="' + startTimeIso + '" D="4" />\n';
+            taskDataXml += '    <TIM A="' + startTimeIso + '" B="' + endTimeIso + '" D="4">\n';
+            const fieldAreaSqm = Math.round(calculatedAreaSqm);
+            const totalSec = Math.floor((Date.now() - (startTimestamp || Date.now())) / 1000);
+            taskDataXml += '      <DLV A="0074" B="' + fieldAreaSqm + '" C="DET10" />\n'; // Fläche m²
+            taskDataXml += '      <DLV A="0077" B="' + totalSec + '" C="DET10" />\n';     // Zeit sek
+            taskDataXml += '    </TIM>\n';
 
             const fieldPoints = routePoints.filter(p => p.fieldId === fId);
             if (fieldPoints.length > 0) {
-                taskDataXml += '    <TLG A="' + tlgFilename + '" B="1" C="0" D="1" />\n';
+                taskDataXml += '    <TLG A="' + tlgFilename + '" C="1" />\n';
             }
             taskDataXml += '  </TSK>\n';
         });
@@ -2237,15 +2262,19 @@
             const fieldPoints = routePoints.filter(p => p.fieldId === fId);
 
             if (fieldPoints.length > 0) {
-                let tlgXml = '<?xml version="1.0" encoding="UTF-8"?>\n';
-                tlgXml += '<TLG A="' + tlgFilename + '" B="1" C="0" D="1">\n';
+                let tlgXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+                tlgXml += '<TIM A="' + startTimeIso + '" D="4">\n';
+                tlgXml += '  <PTN A="" B="" D=""/>\n';
+                tlgXml += '  <DLV A="018D" B="" C="DET10"/>\n';
+                tlgXml += '  <DLV A="0095" B="" C="DET10"/>\n';
+                tlgXml += '  <DLV A="0046" B="" C="DET10"/>\n';
                 fieldPoints.forEach(p => {
-                    tlgXml += '  <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + p.alt + '" D="' + p.time + '" />\n';
+                    tlgXml += '  <PTG A="' + p.lat.toFixed(7) + '" B="' + p.lon.toFixed(7) + '" C="' + Math.round(p.alt) + '" D="' + p.time + '" />\n';
                 });
-                tlgXml += '</TLG>\n';
+                tlgXml += '</TIM>\n';
 
                 filesToZip.push({
-                    name: tlgFilename + ".XML",
+                    name: tlgFilename + ".xml",
                     content: tlgXml
                 });
             }
