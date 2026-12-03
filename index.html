@@ -177,7 +177,6 @@
             font-size: 12px;
         }
 
-        /* ⚡ Zuletzt verwendete Kombinationen */
         .presets-box {
             background: #f8fafc;
             border: 1px solid #cbd5e1;
@@ -217,9 +216,6 @@
             border-color: #2980b9;
             background-color: #f0f7fc;
             transform: translateY(-1px);
-        }
-        .preset-chip:active {
-            transform: translateY(0);
         }
         .preset-main {
             font-size: 13px;
@@ -280,7 +276,6 @@
         }
         .modal-btn { margin: 5px 0; font-size: 14px; }
 
-        /* Toast Banner */
         #toast-banner {
             display: none;
             position: fixed;
@@ -299,47 +294,23 @@
             max-width: 90%;
         }
 
-        /* 🔋 OLED Akku-Schon-Overlay */
         #oled-curtain {
             display: none;
             position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: #000000;
-            color: #27ae60;
-            z-index: 99999;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
-            padding: 20px;
-            box-sizing: border-box;
-            user-select: none;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #000000; color: #27ae60;
+            z-index: 99999; flex-direction: column;
+            justify-content: center; align-items: center;
+            text-align: center; padding: 20px;
+            box-sizing: border-box; user-select: none;
             -webkit-user-select: none;
         }
-        #oled-curtain h3 {
-            color: #4cd137;
-            margin-bottom: 8px;
-            font-size: 18px;
-            letter-spacing: 1px;
-        }
-        #oled-curtain p {
-            color: #718093;
-            font-size: 13px;
-            max-width: 320px;
-            line-height: 1.5;
-        }
+        #oled-curtain h3 { color: #4cd137; margin-bottom: 8px; font-size: 18px; }
+        #oled-curtain p { color: #718093; font-size: 13px; max-width: 320px; line-height: 1.5; }
         .oled-live-badge {
-            background: #111;
-            border: 1px solid #27ae60;
-            color: #2ecc71;
-            padding: 8px 16px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-family: monospace;
-            margin-top: 15px;
+            background: #111; border: 1px solid #27ae60; color: #2ecc71;
+            padding: 8px 16px; border-radius: 20px; font-size: 14px;
+            font-family: monospace; margin-top: 15px;
         }
     </style>
 </head>
@@ -347,7 +318,6 @@
 
 <div id="toast-banner">🌾 Schlagwechsel erkannt</div>
 
-<!-- 🔋 OLED Schwarz-Bildschirm Überzug -->
 <div id="oled-curtain" ondblclick="toggleOledBatterySaver(false)">
     <div style="font-size: 32px; margin-bottom: 10px;">🔋</div>
     <h3>OLED AKKU-SCHONMODUS AKTIV</h3>
@@ -363,7 +333,6 @@
 <div class="container">
     <h1>🌾 Agri ISOXML Task Tracker</h1>
 
-    <!-- Notfall-Wiederherstellung bei Absturz oder Neuladen -->
     <div id="recovery-box" class="recovery-banner">
         <strong>⚠️ Nicht gespeicherte Schicht gefunden!</strong>
         <div style="margin-top: 4px;">Es gibt eine unterbrochene Aufzeichnung vom letzten Einsatz.</div>
@@ -373,25 +342,20 @@
         </div>
     </div>
 
-    <!-- 1. Stammdaten-Import -->
     <h2>1. Stammdaten einlesen</h2>
     <div class="form-group">
         <label for="xml-file">TASKDATA.XML hochladen (nur bei Änderungen nötig):</label>
         <input type="file" id="xml-file" accept=".xml" onchange="loadTaskData(event)">
     </div>
 
-    <!-- 2. Arbeits-Konfiguration -->
     <h2>2. Einsatz-Konfiguration</h2>
 
-    <!-- ⚡ Schnellstart: Zuletzt verwendete Kombinationen -->
     <div id="recent-presets-box" class="presets-box" style="display: none;">
         <div class="presets-header">
             <span class="presets-title">⚡ Zuletzt genutzte Kombinationen</span>
             <span style="font-size: 11px; color: #64748b;">(Tippen zum Laden)</span>
         </div>
-        <div id="recent-presets-list" class="preset-chip-list">
-            <!-- Dynamische Preset-Chips -->
-        </div>
+        <div id="recent-presets-list" class="preset-chip-list"></div>
     </div>
 
     <div class="form-group">
@@ -416,7 +380,6 @@
         </select>
     </div>
 
-    <!-- Automatische Arbeitsart mit manueller Überschreib-Möglichkeit & Breitenanzeige -->
     <div class="width-highlight">
         <h3 style="margin-top:0; font-size:14px; color:#2980b9;">⚙️ Geräte- & Einsatz-Eigenschaften</h3>
         <div class="form-group">
@@ -438,7 +401,6 @@
         </div>
     </div>
 
-    <!-- Dynamische Schlag-Auswahl mit Geofencing -->
     <div class="field-highlight">
         <h3 style="margin-top:0; font-size:14px; color:#2b8a3e;">🗺️ Schlag-Zuordnung</h3>
         <div class="form-group" style="margin-bottom: 0;">
@@ -459,7 +421,6 @@
         </div>
     </div>
 
-    <!-- Dynamische Betriebsmittel-Eingabe mit Kategorie-Filter & alphabetischer Live-Suche -->
     <div id="product-section" class="input-highlight" style="display: none;">
         <h3 style="margin-top:0; font-size:14px; color:#e67e22;">💊 Ausbringung dokumentieren</h3>
 
@@ -480,11 +441,9 @@
                 <span id="product-count-badge" style="font-size:11px; color:#b45309; font-weight:bold;">🔤 A–Z Vorschau</span>
             </div>
             <input type="text" id="product-name" list="product-list" placeholder="Tippen zum Suchen (A–Z) oder Auswählen..." autocomplete="off">
-            <datalist id="product-list">
-                <!-- Dynamisch gefüllt -->
-            </datalist>
+            <datalist id="product-list"></datalist>
             <div style="font-size:11px; color:#78350f; margin-top:3px;">
-                💡 <em>Buchstaben eingeben zum Filtern oder Doppelklick für die vollständige alphabetische Liste.</em>
+                💡 <em>Buchstaben eingeben zum Filtern oder Doppelklick für die vollständige Liste.</em>
             </div>
         </div>
         <div class="form-row" style="display:flex; gap:10px;">
@@ -503,7 +462,6 @@
         </div>
     </div>
 
-    <!-- 🛡️ SPEZIELLE PFLANZENSCHUTZ-DATEN -->
     <div id="crop-protection-section" class="crop-protection-highlight" style="display: none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
             <h3 style="margin:0; font-size:14px; color:#15803d;">🛡️ Pflanzenschutz-Dokumentation</h3>
@@ -583,16 +541,14 @@
         </div>
     </div>
 
-    <!-- 📝 Generelles Fahrer-Notizfeld -->
     <div class="note-highlight">
         <h3 style="margin-top:0; font-size:14px; color:#495057;">📝 Fahrer-Notizen & Bemerkungen</h3>
         <div class="form-group" style="margin-bottom: 0;">
-            <label for="driver-notes">Hinweise zum Einsatz (z.B. Bodenbeschaffenheit, Störungen, Übergabe):</label>
+            <label for="driver-notes">Hinweise zum Einsatz (Boden, Wetter, Störungen, Übergabe):</label>
             <textarea id="driver-notes" placeholder="Optionale Notizen für das Büro oder die Nachschicht eintragen..." oninput="persistCurrentSession()"></textarea>
         </div>
     </div>
 
-    <!-- 3. Tracking-Steuerung -->
     <h2>3. Dokumentation & GPS</h2>
     <div class="status-box" id="gps-status">Inaktiv</div>
     <div class="stats">
@@ -609,19 +565,16 @@
         <div style="grid-column: span 2;">Status: <span id="stat-activity" style="color:#2980b9; font-weight:bold;">Bereit</span></div>
     </div>
 
-    <!-- Tracking Steuerbuttons -->
     <button id="start-btn" class="btn-success" onclick="startTask()">Arbeit starten</button>
     <div id="active-controls" style="display:none; gap: 8px; flex-direction: column;">
         <button id="oled-btn" class="btn-dark" onclick="toggleOledBatterySaver(true)" style="background:#1e272e;">🔋 OLED-Akkuschonmodus (Bildschirm schwarz)</button>
         <button id="stop-btn" class="btn-danger" onclick="stopTask()">Arbeit beenden & exportieren</button>
     </div>
 
-    <!-- 🗺️ Interaktive Live-Karte -->
     <h2>🗺️ Live-Spuraufzeichnung & Schlag</h2>
     <div id="map"></div>
 </div>
 
-<!-- Modal für Stillstands-Abfrage -->
 <div class="modal" id="state-modal">
     <div class="modal-content">
         <h3>⏸️ Bewegung gestoppt</h3>
@@ -701,7 +654,6 @@
 
         const cachedXml = localStorage.getItem("savedTaskData");
         if (cachedXml) {
-            console.log("Stammdaten aus dem lokalen Cache geladen.");
             parseAndPopulateXML(cachedXml, true);
         }
 
@@ -739,9 +691,7 @@
         toast.style.backgroundColor = bgColor;
         toast.style.display = "block";
         clearTimeout(toastTimeout);
-        toastTimeout = setTimeout(() => {
-            toast.style.display = "none";
-        }, 4000);
+        toastTimeout = setTimeout(() => { toast.style.display = "none"; }, 4000);
     }
 
     function getWeatherDescription(code) {
@@ -780,7 +730,7 @@
         try {
             const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m`;
             const res = await fetch(url);
-            if (!res.ok) throw new Error("Wetterdienst antwortet nicht");
+            if (!res.ok) throw new Error("Wetterdienst offline");
             const data = await res.json();
             const cur = data.current;
 
@@ -813,11 +763,10 @@
                 if (weatherStatusTag && !userModifiedWeather) weatherStatusTag.innerText = "✅ GPS-Sync aktiv";
                 if (!auto) {
                     userModifiedWeather = false;
-                    showDriverToast(`🌤️ Wetterdaten aktualisiert: ${temp}°C, ${wind} km/h Wind`, "#16a34a");
+                    showDriverToast(`🌤️ Wetterdaten: ${temp}°C, ${wind} km/h Wind`, "#16a34a");
                 }
             }
         } catch (err) {
-            console.warn("Wetterabruf fehlgeschlagen:", err);
             if (weatherStatusTag && !userModifiedWeather) weatherStatusTag.innerText = "⚠️ Offline";
         }
     }
@@ -828,7 +777,7 @@
         } else if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
                 (p) => fetchWeatherForLocation(p.coords.latitude, p.coords.longitude, false),
-                (err) => showDriverToast("Keine GPS-Position für Wetterabruf verfügbar", "#e67e22")
+                (err) => showDriverToast("Keine GPS-Position verfügbar", "#e67e22")
             );
         }
     }
@@ -1008,9 +957,7 @@
 
     async function requestWakeLock() {
         try {
-            if ('wakeLock' in navigator) {
-                wakeLockSentinel = await navigator.wakeLock.request('screen');
-            }
+            if ('wakeLock' in navigator) wakeLockSentinel = await navigator.wakeLock.request('screen');
         } catch (err) {}
     }
 
@@ -1396,7 +1343,6 @@
         return urlParams.get(param);
     }
 
-    // 🔄 Zentrale UI-Aktualisierung basierend auf der Arbeitsart
     function updateCategoryDependentUI(category, isManual = false) {
         const productSection = document.getElementById("product-section");
         const cropSection = document.getElementById("crop-protection-section");
@@ -1447,14 +1393,12 @@
         }
     }
 
-    // 👤 Manuelle Änderung der Arbeitsart durch den Nutzer
     function onTaskCategoryManuallyChanged() {
         const categorySelect = document.getElementById("task-category");
         if (!categorySelect) return;
         updateCategoryDependentUI(categorySelect.value, true);
     }
 
-    // 🤖 Automatische Geräte-Auswahl mit Standard-Kategorie
     function onImplementChanged() {
         const select = document.getElementById("implement-select");
         if (!select || select.selectedIndex === -1) return;
@@ -1476,9 +1420,7 @@
         }
 
         const categorySelect = document.getElementById("task-category");
-        if (categorySelect) {
-            categorySelect.value = detectedCategory;
-        }
+        if (categorySelect) categorySelect.value = detectedCategory;
 
         if (implementWidths[selectedId]) {
             document.getElementById("working-width").value = implementWidths[selectedId];
@@ -1599,7 +1541,6 @@
             productListCache.sort((a, b) => alphabetSort(a, b, "name"));
             populateProductDatalist(document.getElementById("product-category-filter")?.value || "ALL");
 
-            // DVC Einlesen mit DDI- und DeviceElement-Erkennung (DET)
             const dvcElements = xmlDoc.getElementsByTagName("DVC");
             implementWidths = {};
             deviceDetailsMap = {};
@@ -2049,7 +1990,6 @@
             cpcCode = "HARVEST_AND_GRASSLAND";
         }
 
-        // DVC Metadaten für exakte FMIS-Flächenübernahme
         const tractorDetails = deviceDetailsMap[tractorId] || { serial: "A10086000D000001", defaultDetId: "DET10" };
         const implDetails = deviceDetailsMap[implementId] || { serial: "2000000000000001", defaultDetId: "DET20" };
 
@@ -2099,7 +2039,11 @@
                 taskDataXml += '    </PAN>\n';
             }
 
-            if (safeNotesXml) taskDataXml += '    <OTR A="Notiz" B="' + safeNotesXml + '" />\n';
+            // Notiz redundant als OTR und CAN Comment für maximale FMIS-Kompatibilität
+            if (safeNotesXml) {
+                taskDataXml += '    <OTR A="Notiz" B="' + safeNotesXml + '" />\n';
+                taskDataXml += '    <CAN C="' + safeNotesXml + '" />\n';
+            }
             if (taskCategory === "Pflanzenschutz") {
                 if (safeEcXml) taskDataXml += '    <OTR A="EC-Stadium" B="' + safeEcXml + '" />\n';
                 if (safeWeatherXml) taskDataXml += '    <OTR A="Wetter" B="' + safeWeatherXml + '" />\n';
@@ -2124,8 +2068,10 @@
 
         taskDataXml += '</ISO11783_TaskData>\n';
 
+        // ISO 11783-10: Beide Pfadvarianten (Root & TASKDATA/ Ordner) bereitstellen
         let filesToZip = [
-            { name: "TASKDATA.XML", content: taskDataXml }
+            { name: "TASKDATA.XML", content: taskDataXml },
+            { name: "TASKDATA/TASKDATA.XML", content: taskDataXml }
         ];
 
         visitedFields.forEach((fId, idx) => {
@@ -2136,10 +2082,10 @@
                 const tractorDetails = deviceDetailsMap[tractorId] || { defaultDetId: "DET10" };
                 const implDetails = deviceDetailsMap[implementId] || { defaultDetId: "DET20" };
 
-                // ISO-konforme XML-Time-Log Struktur mit <TIM> als Wurzelelement
+                // ISO-konforme XML-Time-Log Struktur mit validem PTN Trigger
                 let tlgXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
                 tlgXml += '<TIM A="' + startTimeIso + '" D="4">\n';
-                tlgXml += '    <PTN A="" B="" D=""/>\n';
+                tlgXml += '    <PTN A="0" B="0" D="4"/>\n';
                 tlgXml += '    <DLV A="018D" B="" C="' + tractorDetails.defaultDetId + '"/>\n';
                 tlgXml += '    <DLV A="0095" B="" C="' + tractorDetails.defaultDetId + '"/>\n';
                 tlgXml += '    <DLV A="0046" B="" C="' + implDetails.defaultDetId + '"/>\n';
@@ -2150,8 +2096,13 @@
 
                 tlgXml += '</TIM>\n';
 
+                // Großgeschriebene Dateiendung (.XML) und doppelte Platzierung (Root & TASKDATA/)
                 filesToZip.push({
-                    name: tlgFilename + ".xml",
+                    name: tlgFilename + ".XML",
+                    content: tlgXml
+                });
+                filesToZip.push({
+                    name: "TASKDATA/" + tlgFilename + ".XML",
                     content: tlgXml
                 });
             }
