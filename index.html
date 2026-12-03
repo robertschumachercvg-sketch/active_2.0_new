@@ -416,12 +416,21 @@
         </select>
     </div>
 
-    <!-- Automatische Arbeitsart- & Breitenanzeige -->
+    <!-- Automatische Arbeitsart mit manueller Überschreib-Möglichkeit & Breitenanzeige -->
     <div class="width-highlight">
-        <h3 style="margin-top:0; font-size:14px; color:#2980b9;">⚙️ Geräte-Eigenschaften</h3>
+        <h3 style="margin-top:0; font-size:14px; color:#2980b9;">⚙️ Geräte- & Einsatz-Eigenschaften</h3>
         <div class="form-group">
-            <label for="task-category">Arbeitsart (Task-Kategorie):</label>
-            <input type="text" id="task-category" value="Bodenbearbeitung" readonly style="background:#e9ecef; font-weight:bold; color:#2c3e50;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label for="task-category" style="margin-bottom:0;">Arbeitsart (Task-Kategorie):</label>
+                <span id="category-status-indicator" style="font-size:11px; color:#2980b9; font-weight:bold;">🤖 Automatisch ermittelt</span>
+            </div>
+            <select id="task-category" onchange="onTaskCategoryManuallyChanged()" style="font-weight:bold; color:#2c3e50; background:#f8fafc;">
+                <option value="Bodenbearbeitung">🚜 Bodenbearbeitung</option>
+                <option value="Pflanzenschutz">🛡️ Pflanzenschutz</option>
+                <option value="Düngung">🌱 Düngung</option>
+                <option value="Aussaat">🌾 Aussaat</option>
+                <option value="Ernte">🌾 Ernte</option>
+            </select>
         </div>
         <div class="form-group" style="margin-bottom: 0;">
             <label for="working-width">Arbeitsbreite (in Metern):</label>
@@ -645,7 +654,7 @@
     let fieldLogs = [];
     let totalDistanceMeters = 0;
     let calculatedAreaSqm = 0;
-    let fieldAreaMapSqm = {}; // Hält die berechnete Fläche getrennt je Schlagfest
+    let fieldAreaMapSqm = {};
     let lastPosition = null;
     let stillAnchor = null;
     let stillstandTimer = null;
@@ -656,7 +665,7 @@
     const STILLSTAND_ZEIT_MS = 45000;
 
     let implementWidths = {};
-    let deviceDetailsMap = {}; // Speichert DVC-Metadaten (Seriennr, DET-IDs, etc.)
+    let deviceDetailsMap = {};
     let productMap = {};
     let productListCache = [];
     let productGroupsMap = {};
@@ -735,7 +744,6 @@
         }, 4000);
     }
 
-    // Wetter-Funktionen (Open-Meteo)
     function getWeatherDescription(code) {
         const codes = {
             0: "Klar / Sonnig", 1: "Leicht bewölkt", 2: "Teilweise bewölkt", 3: "Bedeckt",
@@ -825,7 +833,6 @@
         }
     }
 
-    // Presets
     function getRecentPresets() {
         try {
             const raw = localStorage.getItem("agriRecentPresets");
@@ -881,7 +888,8 @@
             p.tractorId === newPreset.tractorId &&
             p.implId === newPreset.implId &&
             p.driverId === newPreset.driverId &&
-            p.productName === newPreset.productName
+            p.productName === newPreset.productName &&
+            p.taskCategory === newPreset.taskCategory
         ));
         presets.unshift(newPreset);
         if (presets.length > 3) presets = presets.slice(0, 3);
@@ -910,6 +918,7 @@
             const tractorDisp = p.tractorName || "Traktor";
             const implDisp = p.implName || "Gerät";
             const driverDisp = p.driverName || "Fahrer nicht gewählt";
+            const taskDisp = p.taskCategory || "Bodenbearbeitung";
 
             let productBadge = "";
             if (p.productName) {
@@ -927,6 +936,7 @@
                     🚜 <span>${tractorDisp}</span> + <span>${implDisp}</span>
                 </div>
                 <div class="preset-sub">
+                    <span class="preset-tag">⚙️ ${taskDisp}</span>
                     <span class="preset-tag">👤 ${driverDisp}</span>
                     <span class="preset-tag">📐 ${p.workingWidth} m</span>
                     ${productBadge}
@@ -964,6 +974,14 @@
             onImplementChanged();
         }
 
+        if (p.taskCategory) {
+            const catSelect = document.getElementById("task-category");
+            if (catSelect) {
+                catSelect.value = p.taskCategory;
+                updateCategoryDependentUI(p.taskCategory, true);
+            }
+        }
+
         if (p.workingWidth && document.getElementById("working-width")) document.getElementById("working-width").value = p.workingWidth;
         if (p.productCategoryFilter && document.getElementById("product-category-filter")) {
             document.getElementById("product-category-filter").value = p.productCategoryFilter;
@@ -979,7 +997,7 @@
         if (p.ecStage) setEcStageSelectValue(p.ecStage);
         if (p.weatherConditions && document.getElementById("weather-conditions")) document.getElementById("weather-conditions").value = p.weatherConditions;
 
-        showDriverToast(`⚡ Kombination geladen: ${p.tractorName || 'Traktor'} + ${p.implName || 'Gerät'}`, "#2980b9");
+        showDriverToast(`⚡ Kombination geladen: ${p.tractorName || 'Traktor'} + ${p.implName || 'Gerät'} (${p.taskCategory})`, "#2980b9");
     }
 
     function toggleOledBatterySaver(enable) {
@@ -1028,6 +1046,7 @@
         const driverNotes = document.getElementById("driver-notes")?.value || "";
         const ecStage = document.getElementById("ec-stage")?.value || "";
         const weatherConditions = document.getElementById("weather-conditions")?.value || "";
+        const taskCategory = document.getElementById("task-category")?.value || "Bodenbearbeitung";
 
         if (!startTimestamp) {
             try {
@@ -1056,6 +1075,7 @@
             driver: document.getElementById("driver-select")?.value || "",
             tractor: document.getElementById("tractor-select")?.value || "",
             implement: document.getElementById("implement-select")?.value || "",
+            taskCategory,
             driverNotes,
             ecStage,
             weatherConditions,
@@ -1116,6 +1136,13 @@
             if (data.implement) {
                 document.getElementById("implement-select").value = data.implement;
                 onImplementChanged();
+            }
+            if (data.taskCategory) {
+                const catSel = document.getElementById("task-category");
+                if (catSel) {
+                    catSel.value = data.taskCategory;
+                    updateCategoryDependentUI(data.taskCategory, true);
+                }
             }
             if (data.driverNotes && document.getElementById("driver-notes")) document.getElementById("driver-notes").value = data.driverNotes;
             if (data.ecStage) setEcStageSelectValue(data.ecStage);
@@ -1207,8 +1234,8 @@
             if (groupName.includes("saat") || groupName.includes("seed") || groupName.includes("sorte")) return "SEEDS";
         }
         const lower = name.toLowerCase();
-        if (lower.includes("dünger") || lower.includes("harnstoff") || lower.includes("kas") || lower.includes("dap") || lower.includes("npk") || lower.includes("kalk") || lower.includes("kali") || lower.includes("phosphat") || lower.includes("gülle") || lower.includes("stickstoff")) return "FERTILIZER";
-        if (lower.includes("herbizid") || lower.includes("fungizid") || lower.includes("insektizid") || lower.includes("beize") || lower.includes("glyphos") || lower.includes("roundup") || lower.includes("adengo") || lower.includes("prosaro") || lower.includes("spritz") || lower.includes("caramba") || lower.includes("input")) return "CROP_PROTECTION";
+        if (lower.includes("dünger") || lower.includes("harnstoff") || lower.includes("kas") || lower.includes("dap") || lower.includes("npk") || lower.includes("kalk") || lower.includes("kali") || lower.includes("phosphat") || lower.includes("gülle") || lower.includes("stickstoff") || lower.includes("ahl")) return "FERTILIZER";
+        if (lower.includes("herbizid") || lower.includes("fungizid") || lower.includes("insektizid") || lower.includes("beize") || lower.includes("glyphos") || lower.includes("roundup") || lower.includes("adengo") || lower.includes("prosaro") || lower.includes("spritz") || lower.includes("caramba") || lower.includes("input") || lower.includes("kerb") || lower.includes("herold")) return "CROP_PROTECTION";
         if (lower.includes("weizen") || lower.includes("gerste") || lower.includes("raps") || lower.includes("mais") || lower.includes("roggen") || lower.includes("hafer") || lower.includes("saat") || lower.includes("sorte") || lower.includes("erbse") || lower.includes("soja") || lower.includes("klee")) return "SEEDS";
         return "OTHER";
     }
@@ -1369,50 +1396,19 @@
         return urlParams.get(param);
     }
 
-    function onImplementChanged() {
-        const select = document.getElementById("implement-select");
-        if (!select || select.selectedIndex === -1) return;
-        const selectedId = select.value;
-        const selectedText = select.options[select.selectedIndex].text;
-        const selectedTextLower = selectedText.toLowerCase();
-
-        const categoryField = document.getElementById("task-category");
-        if (selectedTextLower.includes("spritze") || selectedTextLower.includes("dammann") || selectedTextLower.includes("leeb")) {
-            categoryField.value = "Pflanzenschutz";
-        } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts") || selectedTextLower.includes("zg-ts")) {
-            categoryField.value = "Düngung";
-        } else if (selectedTextLower.includes("drill") || selectedTextLower.includes("sämaschine") || selectedTextLower.includes("precea") || selectedTextLower.includes("cirrus") || selectedTextLower.includes("solitär")) {
-            categoryField.value = "Aussaat";
-        } else if (selectedTextLower.includes("lexion") || selectedTextLower.includes("jaguar") || selectedTextLower.includes("rexor")) {
-            categoryField.value = "Ernte";
-        } else if (selectedTextLower.includes("hacke")) {
-            categoryField.value = "Bodenbearbeitung";
-        } else if (selectedTextLower.includes("grubber") || selectedTextLower.includes("egge") || selectedTextLower.includes("mulcher") || selectedTextLower.includes("fräse") || selectedTextLower.includes("catros") || selectedTextLower.includes("fortis") || selectedTextLower.includes("swifter")) {
-            categoryField.value = "Bodenbearbeitung";
-        } else {
-            categoryField.value = "Bodenbearbeitung";
-        }
-
-        if (implementWidths[selectedId]) {
-            document.getElementById("working-width").value = implementWidths[selectedId];
-        } else {
-            const match = selectedText.match(/(\d+[\.,]?\d*)\s*m\b/i);
-            if (match) {
-                const widthValue = match[1].replace(',', '.');
-                document.getElementById("working-width").value = parseFloat(widthValue).toFixed(2);
-            } else {
-                if (categoryField.value === "Pflanzenschutz") document.getElementById("working-width").value = "27.00";
-                else if (categoryField.value === "Düngung") document.getElementById("working-width").value = "24.00";
-                else if (categoryField.value === "Aussaat") document.getElementById("working-width").value = "3.00";
-                else document.getElementById("working-width").value = "3.00";
-            }
-        }
-
+    // 🔄 Zentrale UI-Aktualisierung basierend auf der Arbeitsart
+    function updateCategoryDependentUI(category, isManual = false) {
         const productSection = document.getElementById("product-section");
         const cropSection = document.getElementById("crop-protection-section");
         const catFilter = document.getElementById("product-category-filter");
+        const indicator = document.getElementById("category-status-indicator");
 
-        if (categoryField.value === "Pflanzenschutz") {
+        if (indicator) {
+            indicator.innerText = isManual ? "✏️ Manuell angepasst" : "🤖 Automatisch ermittelt";
+            indicator.style.color = isManual ? "#e67e22" : "#2980b9";
+        }
+
+        if (category === "Pflanzenschutz") {
             productSection.style.display = "block";
             cropSection.style.display = "block";
             if (catFilter) {
@@ -1422,14 +1418,14 @@
             if (lastPosition && !userModifiedWeather) {
                 fetchWeatherForLocation(lastPosition.lat, lastPosition.lon, true);
             }
-        } else if (categoryField.value === "Düngung") {
+        } else if (category === "Düngung") {
             productSection.style.display = "block";
             cropSection.style.display = "none";
             if (catFilter) {
                 catFilter.value = "FERTILIZER";
                 populateProductDatalist("FERTILIZER");
             }
-        } else if (categoryField.value === "Aussaat") {
+        } else if (category === "Aussaat") {
             productSection.style.display = "block";
             cropSection.style.display = "none";
             if (catFilter) {
@@ -1444,6 +1440,62 @@
                 populateProductDatalist("ALL");
             }
         }
+
+        if (isManual) {
+            showDriverToast(`⚙️ Arbeitsart geändert: ${category}`, "#2980b9");
+            persistCurrentSession();
+        }
+    }
+
+    // 👤 Manuelle Änderung der Arbeitsart durch den Nutzer
+    function onTaskCategoryManuallyChanged() {
+        const categorySelect = document.getElementById("task-category");
+        if (!categorySelect) return;
+        updateCategoryDependentUI(categorySelect.value, true);
+    }
+
+    // 🤖 Automatische Geräte-Auswahl mit Standard-Kategorie
+    function onImplementChanged() {
+        const select = document.getElementById("implement-select");
+        if (!select || select.selectedIndex === -1) return;
+        const selectedId = select.value;
+        const selectedText = select.options[select.selectedIndex].text;
+        const selectedTextLower = selectedText.toLowerCase();
+
+        let detectedCategory = "Bodenbearbeitung";
+        if (selectedTextLower.includes("spritze") || selectedTextLower.includes("dammann") || selectedTextLower.includes("leeb") || selectedTextLower.includes("ux")) {
+            detectedCategory = "Pflanzenschutz";
+        } else if (selectedTextLower.includes("streuer") || selectedTextLower.includes("za-ts") || selectedTextLower.includes("zg-ts") || selectedTextLower.includes("rauch") || selectedTextLower.includes("dünger")) {
+            detectedCategory = "Düngung";
+        } else if (selectedTextLower.includes("drill") || selectedTextLower.includes("sämaschine") || selectedTextLower.includes("precea") || selectedTextLower.includes("cirrus") || selectedTextLower.includes("solitär")) {
+            detectedCategory = "Aussaat";
+        } else if (selectedTextLower.includes("lexion") || selectedTextLower.includes("jaguar") || selectedTextLower.includes("rexor") || selectedTextLower.includes("drescher")) {
+            detectedCategory = "Ernte";
+        } else if (selectedTextLower.includes("hacke") || selectedTextLower.includes("grubber") || selectedTextLower.includes("egge") || selectedTextLower.includes("mulcher") || selectedTextLower.includes("fräse") || selectedTextLower.includes("catros") || selectedTextLower.includes("fortis") || selectedTextLower.includes("swifter")) {
+            detectedCategory = "Bodenbearbeitung";
+        }
+
+        const categorySelect = document.getElementById("task-category");
+        if (categorySelect) {
+            categorySelect.value = detectedCategory;
+        }
+
+        if (implementWidths[selectedId]) {
+            document.getElementById("working-width").value = implementWidths[selectedId];
+        } else {
+            const match = selectedText.match(/(\d+[\.,]?\d*)\s*m\b/i);
+            if (match) {
+                const widthValue = match[1].replace(',', '.');
+                document.getElementById("working-width").value = parseFloat(widthValue).toFixed(2);
+            } else {
+                if (detectedCategory === "Pflanzenschutz") document.getElementById("working-width").value = "27.00";
+                else if (detectedCategory === "Düngung") document.getElementById("working-width").value = "24.00";
+                else if (detectedCategory === "Aussaat") document.getElementById("working-width").value = "3.00";
+                else document.getElementById("working-width").value = "3.00";
+            }
+        }
+
+        updateCategoryDependentUI(detectedCategory, false);
     }
 
     function parseAndPopulateXML(rawText, isFromCache = false) {
@@ -1747,7 +1799,6 @@
                             const addedAreaSqm = dist * workingWidth;
                             calculatedAreaSqm += addedAreaSqm;
 
-                            // Fläche dem aktuellen Schlag zuweisen
                             if (currentField) {
                                 fieldAreaMapSqm[currentField] = (fieldAreaMapSqm[currentField] || 0) + addedAreaSqm;
                             }
@@ -1820,7 +1871,6 @@
         persistCurrentSession();
     }
 
-    // ZIP EXPORTER
     function crc32Bytes(bytes) {
         let table = [];
         for (let i = 0; i < 256; i++) {
@@ -1872,6 +1922,7 @@
             let cdHeader = new Uint8Array(46 + nameBytes.length);
             cdHeader[0] = 0x50; cdHeader[1] = 0x4B; cdHeader[2] = 0x01; cdHeader[3] = 0x02;
             cdHeader[4] = 10; cdHeader[5] = 0;
+            cdHeader[6] = 10; cdHeader[7] = 0;
             cdHeader[16] = crc & 0xFF; cdHeader[17] = (crc >>> 8) & 0xFF;
             cdHeader[18] = (crc >>> 16) & 0xFF; cdHeader[19] = (crc >>> 24) & 0xFF;
             cdHeader[20] = size & 0xFF; cdHeader[21] = (size >>> 8) & 0xFF;
@@ -2017,7 +2068,6 @@
             }
         }
 
-        // Cultural Practice Code
         taskDataXml += '  <CPC A="' + cpcId + '" B="' + cpcCode + '" />\n';
 
         const totalSec = Math.floor((Date.now() - (startTimestamp || Date.now())) / 1000);
@@ -2026,16 +2076,13 @@
             const tlgFilename = "TLG" + String(idx+1).padStart(5, '0');
             const taskDesignator = escapeXml(taskCategory);
 
-            // Reale gemessene Fläche für DIESEN Schlag (in m²)
             let fieldAreaSqm = Math.round(fieldAreaMapSqm[fId] || 0);
             if (fieldAreaSqm === 0 && visitedFields.length === 1) {
                 fieldAreaSqm = Math.round(calculatedAreaSqm);
             }
 
-            // TSK Tag
             taskDataXml += '  <TSK A="TSK' + (idx+1) + '" B="' + taskDesignator + '" E="' + fId + '" F="' + driverId + '" G="4">\n';
 
-            // Geräte mit korrekten Seriennummern & ASP-Zuweisung
             taskDataXml += '    <DAN A="' + tractorDetails.serial + '" C="' + tractorId + '">\n';
             taskDataXml += '      <ASP A="' + startTimeIso + '" C="' + totalSec + '" D="4" />\n';
             taskDataXml += '    </DAN>\n';
@@ -2044,7 +2091,6 @@
             taskDataXml += '      <ASP A="' + startTimeIso + '" C="' + totalSec + '" D="4" />\n';
             taskDataXml += '    </DAN>\n';
 
-            // Vorgangskopplung
             taskDataXml += '    <OTP A="' + cpcId + '" />\n';
 
             if (productName !== "Keines") {
@@ -2059,13 +2105,8 @@
                 if (safeWeatherXml) taskDataXml += '    <OTR A="Wetter" B="' + safeWeatherXml + '" />\n';
             }
 
-            // ⏱️ ZEIT- UND FLÄCHENBUCHUNG (DLV 0074)
-            // Initialer 1-Sekunden-Marker (wie in CLAAS connect)
             taskDataXml += '    <TIM A="' + startTimeIso + '" B="' + startTimeIso + '" D="4" />\n';
-
-            // Haupt-Intervall mit exakter bearbeiteter Netto-Fläche (DDI 0074 in m²)
             taskDataXml += '    <TIM A="' + startTimeIso + '" B="' + endTimeIso + '" D="4">\n';
-            // Zuweisung auf das Traktor- und Anbaugeräte-Element
             taskDataXml += '      <DLV A="0074" B="' + fieldAreaSqm + '" C="' + tractorDetails.defaultDetId + '" />\n';
             taskDataXml += '      <DLV A="0077" B="' + totalSec + '" C="' + tractorDetails.defaultDetId + '" />\n';
             if (implDetails.defaultDetId !== tractorDetails.defaultDetId) {
@@ -2095,7 +2136,7 @@
                 const tractorDetails = deviceDetailsMap[tractorId] || { defaultDetId: "DET10" };
                 const implDetails = deviceDetailsMap[implementId] || { defaultDetId: "DET20" };
 
-                // ISO-konforme XML-Time-Log Struktur (TIM -> PTN/DLV -> PTG Punkte)
+                // ISO-konforme XML-Time-Log Struktur mit <TIM> als Wurzelelement
                 let tlgXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
                 tlgXml += '<TIM A="' + startTimeIso + '" D="4">\n';
                 tlgXml += '    <PTN A="" B="" D=""/>\n';
