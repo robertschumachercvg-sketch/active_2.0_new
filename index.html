@@ -1832,7 +1832,7 @@
 
         files.forEach(file => {
             let nameBytes = encoder.encode(file.name);
-            let contentBytes = encoder.encode(file.content);
+            let contentBytes = (file.content instanceof Uint8Array) ? file.content : encoder.encode(file.content);
             let crc = crc32Bytes(contentBytes);
             let size = contentBytes.length;
 
@@ -1869,7 +1869,7 @@
             cdHeader[20] = size & 0xFF; cdHeader[21] = (size >>> 8) & 0xFF;
             cdHeader[22] = (size >>> 16) & 0xFF; cdHeader[23] = (size >>> 24) & 0xFF;
             cdHeader[24] = size & 0xFF; cdHeader[25] = (size >>> 8) & 0xFF;
-            cdHeader[26] = nameBytes.length & 0xFF; cdHeader[27] = (nameBytes.length >>> 8) & 0xFF;
+            cdHeader[26] = (size >>> 16) & 0xFF; cdHeader[27] = (size >>> 24) & 0xFF;
             cdHeader[28] = nameBytes.length & 0xFF; cdHeader[29] = (nameBytes.length >>> 8) & 0xFF;
             cdHeader[42] = loc.offset & 0xFF; cdHeader[43] = (loc.offset >>> 8) & 0xFF;
             cdHeader[44] = (loc.offset >>> 16) & 0xFF; cdHeader[45] = (loc.offset >>> 24) & 0xFF;
@@ -1904,6 +1904,40 @@
         });
         zipData.set(eocd, curOffset);
         return zipData;
+    }
+
+    // Erzeugt binäre TimeLog-Daten nach ISO 11783-10 für Terminals und FMIS mit striktem .BIN-Bedarf
+    function generateBinaryTimeLog(points) {
+        const buffer = new ArrayBuffer(points.length * 24);
+        const view = new DataView(buffer);
+        const epoch1980 = new Date(Date.UTC(1980, 0, 1)).getTime();
+
+        for (let i = 0; i < points.length; i++) {
+            const p = points[i];
+            const offset = i * 24;
+            const pDate = new Date(p.time);
+            const pTime = pDate.getTime();
+
+            const daysSince1980 = Math.max(0, Math.floor((pTime - epoch1980) / 86400000));
+            const midnight = new Date(pDate);
+            midnight.setUTCHours(0, 0, 0, 0);
+            const msSinceMidnight = Math.max(0, pTime - midnight.getTime());
+
+            // 1. Millisekunden seit Mitternacht (32-Bit unsigned)
+            view.setUint32(offset, msSinceMidnight, true);
+            // 2. Tage seit 01.01.1980 (16-Bit unsigned)
+            view.setUint16(offset + 4, daysSince1980, true);
+            // 3. Breitengrad in 10^-7 Grad (32-Bit signed)
+            view.setInt32(offset + 6, Math.round(p.lat * 10000000), true);
+            // 4. Längengrad in 10^-7 Grad (32-Bit signed)
+            view.setInt32(offset + 10, Math.round(p.lon * 10000000), true);
+            // 5. Höhe in Millimetern (32-Bit signed)
+            view.setInt32(offset + 14, Math.round((p.alt || 0) * 1000), true);
+            // 6. Status-Flags / PDV Reserved
+            view.setUint16(offset + 18, 0, true);
+            view.setUint32(offset + 20, 0, true);
+        }
+        return new Uint8Array(buffer);
     }
 
     async function stopTask() {
@@ -1970,6 +2004,14 @@
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&apos;');
 
+        // Alle Notizen, BBCH und Wetterangaben zu einem universalen Text zusammenfassen
+        let combinedNotesList = [];
+        if (driverNotes) combinedNotesList.push(driverNotes);
+        if (ecStage) combinedNotesList.push(`BBCH: ${ecStage}`);
+        if (weatherConditions) combinedNotesList.push(`Wetter: ${weatherConditions}`);
+        const universalComment = combinedNotesList.join(" | ");
+
+        const safeUniversalXml = escapeXml(universalComment);
         const safeNotesXml = escapeXml(driverNotes);
         const safeEcXml = escapeXml(ecStage);
         const safeWeatherXml = escapeXml(weatherConditions);
@@ -2039,14 +2081,21 @@
                 taskDataXml += '    </PAN>\n';
             }
 
-            // Notiz redundant als OTR und CAN Comment für maximale FMIS-Kompatibilität
-            if (safeNotesXml) {
-                taskDataXml += '    <OTR A="Notiz" B="' + safeNotesXml + '" />\n';
-                taskDataXml += '    <CAN C="' + safeNotesXml + '" />\n';
+            // Universal-Notizen (CAN & OTR) - jedes FMIS übernimmt den Text in die Auftragsbemerkung
+            if (safeUniversalXml) {
+                taskDataXml += '    <CAN C="' + safeUniversalXml + '" />\n';
+                taskDataXml += '    <OTR A="Notiz" B="' + safeUniversalXml + '" />\n';
             }
-            if (taskCategory === "Pflanzenschutz") {
-                if (safeEcXml) taskDataXml += '    <OTR A="EC-Stadium" B="' + safeEcXml + '" />\n';
-                if (safeWeatherXml) taskDataXml += '    <OTR A="Wetter" B="' + safeWeatherXml + '" />\n';
+            if (safeNotesXml && safeNotesXml !== safeUniversalXml) {
+                taskDataXml += '    <OTR A="Fahrer-Notiz" B="' + safeNotesXml + '" />\n';
+            }
+            if (safeEcXml) {
+                taskDataXml += '    <OTR A="EC-Stadium" B="' + safeEcXml + '" />\n';
+                taskDataXml += '    <OTR A="BBCH" B="' + safeEcXml + '" />\n';
+            }
+            if (safeWeatherXml) {
+                taskDataXml += '    <OTR A="Wetter" B="' + safeWeatherXml + '" />\n';
+                taskDataXml += '    <OTR A="Witterung" B="' + safeWeatherXml + '" />\n';
             }
 
             taskDataXml += '    <TIM A="' + startTimeIso + '" B="' + startTimeIso + '" D="4" />\n';
@@ -2061,14 +2110,14 @@
 
             const fieldPoints = routePoints.filter(p => p.fieldId === fId || (!p.fieldId && visitedFields.length === 1));
             if (fieldPoints.length > 0) {
-                taskDataXml += '    <TLG A="' + tlgFilename + '" C="1" />\n';
+                // C="2" deklariert standardmäßig XML-TimeLogs, .BIN wird parallel bereitgestellt
+                taskDataXml += '    <TLG A="' + tlgFilename + '" C="2" />\n';
             }
             taskDataXml += '  </TSK>\n';
         });
 
         taskDataXml += '</ISO11783_TaskData>\n';
 
-        // ISO 11783-10: Beide Pfadvarianten (Root & TASKDATA/ Ordner) bereitstellen
         let filesToZip = [
             { name: "TASKDATA.XML", content: taskDataXml },
             { name: "TASKDATA/TASKDATA.XML", content: taskDataXml }
@@ -2082,7 +2131,7 @@
                 const tractorDetails = deviceDetailsMap[tractorId] || { defaultDetId: "DET10" };
                 const implDetails = deviceDetailsMap[implementId] || { defaultDetId: "DET20" };
 
-                // ISO-konforme XML-Time-Log Struktur mit validem PTN Trigger
+                // 1. XML-Time-Log Struktur mit validem PTN Trigger
                 let tlgXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
                 tlgXml += '<TIM A="' + startTimeIso + '" D="4">\n';
                 tlgXml += '    <PTN A="0" B="0" D="4"/>\n';
@@ -2096,15 +2145,14 @@
 
                 tlgXml += '</TIM>\n';
 
-                // Großgeschriebene Dateiendung (.XML) und doppelte Platzierung (Root & TASKDATA/)
-                filesToZip.push({
-                    name: tlgFilename + ".XML",
-                    content: tlgXml
-                });
-                filesToZip.push({
-                    name: "TASKDATA/" + tlgFilename + ".XML",
-                    content: tlgXml
-                });
+                // XML-Dateien bereitstellen
+                filesToZip.push({ name: tlgFilename + ".XML", content: tlgXml });
+                filesToZip.push({ name: "TASKDATA/" + tlgFilename + ".XML", content: tlgXml });
+
+                // 2. Echte Binär-Time-Log Datei (.BIN) parallel erzeugen
+                const binBytes = generateBinaryTimeLog(fieldPoints);
+                filesToZip.push({ name: tlgFilename + ".BIN", content: binBytes });
+                filesToZip.push({ name: "TASKDATA/" + tlgFilename + ".BIN", content: binBytes });
             }
         });
 
@@ -2114,14 +2162,14 @@
 
         clearPersistedSession();
 
-        const notesReportSection = driverNotes ? `\n----------------------------------------\n📝 FAHRER-NOTIZEN:\n"${driverNotes}"\n` : "";
+        const notesReportSection = universalComment ? `\n----------------------------------------\n📝 HINWEISE & NOTIZEN:\n"${universalComment}"\n` : "";
 
         let psmReportSection = "";
         if (taskCategory === "Pflanzenschutz") {
             psmReportSection =
                 `\n----------------------------------------\n` +
                 `🛡️ PFLANZENSCHUTZ-DOKUMENTATION:\n` +
-                (ecStage ? `- Entwicklungsstadium: ${ecStage}\n` : "") +
+                (ecStage ? `- Entwicklungsstadium (BBCH): ${ecStage}\n` : "") +
                 (weatherConditions ? `- Witterung / Wetter: ${weatherConditions}\n` : "");
         }
 
@@ -2176,8 +2224,15 @@
 
         const areaHectares = (calculatedAreaSqm / 10000).toFixed(3);
         const notes = document.getElementById("driver-notes")?.value?.trim() || "";
-        const noteMsg = notes ? `\n\nNotiz:\n"${notes}"` : "";
-        alert(`Einsatz beendet!\nTatsächlich bearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${document.getElementById("stat-duration").innerText}\n- Arbeit (Netto): ${document.getElementById("stat-work-time").innerText}${noteMsg}`);
+        const ec = document.getElementById("ec-stage")?.value?.trim() || "";
+        const wtr = document.getElementById("weather-conditions")?.value?.trim() || "";
+        let summaryParts = [];
+        if (notes) summaryParts.push(`Notiz: "${notes}"`);
+        if (ec) summaryParts.push(`BBCH: ${ec}`);
+        if (wtr) summaryParts.push(`Wetter: ${wtr}`);
+        const summaryMsg = summaryParts.length > 0 ? `\n\n${summaryParts.join("\n")}` : "";
+
+        alert(`Einsatz beendet!\nTatsächlich bearbeitete Fläche: ${areaHectares} ha\n\nZeitdaten:\n- Gesamt: ${document.getElementById("stat-duration").innerText}\n- Arbeit (Netto): ${document.getElementById("stat-work-time").innerText}${summaryMsg}`);
     }
 </script>
 </body>
